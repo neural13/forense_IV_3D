@@ -1,0 +1,3037 @@
+<!DOCTYPE html>
+<html lang="pt-BR" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Simulador Analítico FTIR — Espectroscopia no Infravermelho & Modelos 3D</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'sans-serif'],
+            mono: ['JetBrains Mono', 'monospace'],
+          },
+          colors: {
+            lab: {
+              bg: '#0b0f17',
+              panel: '#111827',
+              border: '#1f2937',
+              accent: '#10b981',
+              cyan: '#06b6d4',
+            }
+          }
+        }
+      }
+    };
+  </script>
+  <style>
+    /* Barra de rolagem estilizada para visual de bancada analítica */
+    ::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    ::-webkit-scrollbar-track {
+      background: transparent;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: rgba(148, 163, 184, 0.3);
+      border-radius: 9999px;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background: rgba(148, 163, 184, 0.5);
+    }
+    canvas {
+      touch-action: none;
+    }
+  </style>
+</head>
+<body class="bg-slate-50 text-slate-900 dark:bg-[#0b0f17] dark:text-slate-100 font-sans antialiased selection:bg-emerald-500 selection:text-white transition-colors duration-200">
+
+  <!-- Toast / Notificação Flutuante (Substitui alert) -->
+  <div id="toast-container" class="fixed bottom-4 right-4 z-50 flex flex-col gap-2 pointer-events-none"></div>
+
+  <!-- Cabeçalho Instrumental -->
+  <header class="sticky top-0 z-30 border-b border-slate-200 dark:border-slate-800 bg-white/90 dark:bg-[#111827]/95 backdrop-blur-md">
+    <div class="max-w-[1600px] mx-auto px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+      <!-- Marca e Status -->
+      <div class="flex items-center gap-3">
+        <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-emerald-500 to-cyan-600 flex items-center justify-center text-white shadow-lg shadow-emerald-500/20">
+          <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M3 7h3l2 10 3-14 3 11 2-7h5" />
+          </svg>
+        </div>
+        <div>
+          <div class="flex items-center gap-2">
+            <h1 class="text-base sm:text-lg font-bold tracking-tight">Simulador FTIR <span class="text-emerald-500 font-mono text-xs px-2 py-0.5 rounded-full bg-emerald-500/10 border border-emerald-500/20">4000–400 cm⁻¹</span></h1>
+          </div>
+          <p class="text-xs text-slate-500 dark:text-slate-400">Espectroscopia no Infravermelho com Transformada de Fourier — Análise Orgânica & Forense</p>
+        </div>
+      </div>
+
+      <!-- Controles Rápidos Globais -->
+      <div class="flex flex-wrap items-center gap-2">
+        <!-- Alternador Transmitância / Absorbância -->
+        <div class="flex items-center bg-slate-100 dark:bg-slate-800/80 p-1 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-medium">
+          <button id="btn-mode-t" onclick="setYMode('T')" class="px-3 py-1.5 rounded-lg bg-white dark:bg-slate-700 text-emerald-600 dark:text-emerald-400 shadow-sm transition-all">
+            Transmitância (%T)
+          </button>
+          <button id="btn-mode-a" onclick="setYMode('A')" class="px-3 py-1.5 rounded-lg text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white transition-all">
+            Absorbância (A)
+          </button>
+        </div>
+
+        <!-- Exportar PNG -->
+        <button onclick="exportPNG()" title="Baixar gráfico como PNG" class="flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-medium bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 border border-slate-200 dark:border-slate-700 transition-colors">
+          <svg class="w-4 h-4 text-cyan-500" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
+          </svg>
+          <span>PNG</span>
+        </button>
+
+        <!-- Exportar CSV -->
+        <button onclick="exportCSV()" title="Exportar dados espectrais em CSV" class="flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-medium bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 border border-slate-200 dark:border-slate-700 transition-colors">
+          <svg class="w-4 h-4 text-emerald-500" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M9 17v-2m3 2v-4m3 4v-6m2 10H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
+          </svg>
+          <span>CSV</span>
+        </button>
+
+        <!-- Alternar Tema Claro / Escuro -->
+        <button onclick="toggleTheme()" title="Alternar tema claro/escuro" class="p-2 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 border border-slate-200 dark:border-slate-700 transition-colors">
+          <svg class="w-4 h-4 text-amber-400 hidden dark:block" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M12 3v1m0 16v1m9-9h-1M4 12H3m15.364 6.364l-.707-.707M6.343 6.343l-.707-.707m12.728 0l-.707.707M6.343 17.657l-.707.707M16 12a4 4 0 11-8 0 4 4 0 018 0z" />
+          </svg>
+          <svg class="w-4 h-4 text-slate-700 block dark:hidden" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M20.354 15.354A9 9 0 018.646 3.646 9.003 9.003 0 0012 21a9.003 9.003 0 008.354-5.646z" />
+          </svg>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Layout Principal Responsivo -->
+  <main class="max-w-[1600px] mx-auto px-4 py-4 grid grid-cols-1 lg:grid-cols-12 gap-4">
+
+    <!-- COLUNA ESQUERDA: Biblioteca Forense/Orgânica, Construtor & Parâmetros (4 cols no desktop) -->
+    <aside class="lg:col-span-4 flex flex-col gap-4">
+
+      <!-- Seletor de Modo: Biblioteca vs Construtor Sintético -->
+      <div class="bg-white dark:bg-[#111827] rounded-2xl border border-slate-200 dark:border-slate-800 p-4 shadow-sm">
+        <div class="grid grid-cols-2 gap-1.5 p-1 bg-slate-100 dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 mb-4">
+          <button id="tab-library" onclick="switchMode('library')" class="py-2 px-3 rounded-lg text-xs font-semibold bg-white dark:bg-slate-800 text-emerald-600 dark:text-emerald-400 shadow-sm transition-all">
+            Biblioteca Química
+          </button>
+          <button id="tab-builder" onclick="switchMode('builder')" class="py-2 px-3 rounded-lg text-xs font-semibold text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white transition-all">
+            Construtor / Mistura
+          </button>
+        </div>
+
+        <!-- PAINEL 1: BIBLIOTECA DE COMPOSTOS ORGÂNICOS & FORENSE -->
+        <div id="panel-library" class="space-y-3">
+          <!-- Filtro de Categoria -->
+          <div class="flex items-center gap-1.5 p-1 bg-slate-100 dark:bg-slate-900/90 rounded-xl border border-slate-200 dark:border-slate-800 text-[11px] font-semibold">
+            <button id="cat-all" onclick="setCategoryFilter('all')" class="flex-1 py-1.5 px-2 rounded-lg bg-white dark:bg-slate-800 text-slate-900 dark:text-white shadow-sm transition-all">
+              Todos (13)
+            </button>
+            <button id="cat-forensic" onclick="setCategoryFilter('forensic')" class="flex-1 py-1.5 px-2 rounded-lg text-amber-600 dark:text-amber-400 hover:bg-white/50 dark:hover:bg-slate-800/50 transition-all flex items-center justify-center gap-1">
+              <span>Forense & Misturas</span>
+            </button>
+            <button id="cat-organic" onclick="setCategoryFilter('organic')" class="flex-1 py-1.5 px-2 rounded-lg text-slate-600 dark:text-slate-400 hover:bg-white/50 dark:hover:bg-slate-800/50 transition-all">
+              Orgânicos
+            </button>
+          </div>
+
+          <div class="flex items-center justify-between">
+            <span class="text-xs font-semibold uppercase tracking-wider text-slate-400">Selecione uma Substância</span>
+            <span id="compound-formula-badge" class="font-mono text-xs px-2 py-0.5 rounded-md bg-cyan-500/10 text-cyan-600 dark:text-cyan-400 border border-cyan-500/20">C₁₇H₂₁NO₄</span>
+          </div>
+
+          <!-- Grid de Compostos -->
+          <div id="compound-list" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-1 xl:grid-cols-2 gap-2 max-h-[290px] overflow-y-auto pr-1">
+            <!-- Preenchido via JS -->
+          </div>
+
+          <!-- CONTROLE ESPECIAL PARA MISTURAS FORENSES (Proporção & Sobreposição) -->
+          <div id="mixture-controls-box" class="hidden p-3.5 rounded-xl bg-amber-500/10 border border-amber-500/30 space-y-3">
+            <div class="flex items-center justify-between">
+              <span class="text-xs font-bold text-amber-600 dark:text-amber-400 flex items-center gap-1.5">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M19.428 15.428a2 2 0 00-1.022-.547l-2.387-.477a6 6 0 00-3.86.517l-.318.158a6 6 0 01-3.86.517L6.05 15.21a2 2 0 00-1.806.547M8 4h8l-1 1v5.172a2 2 0 00.586 1.414l5 5c1.26 1.26.367 3.414-1.415 3.414H4.828c-1.782 0-2.674-2.154-1.414-3.414l5-5A2 2 0 009 10.172V5L8 4z" />
+                </svg>
+                Proporção da Mistura
+              </span>
+              <span id="mixture-ratio-badge" class="font-mono text-[11px] font-semibold px-2 py-0.5 rounded bg-amber-500/20 text-amber-700 dark:text-amber-300">
+                60% Cocaína / 40% Adulterante
+              </span>
+            </div>
+
+            <div>
+              <input type="range" id="slider-mixture-ratio" min="10" max="90" step="5" value="60" oninput="updateMixtureRatio()" class="w-full accent-amber-500 cursor-pointer" />
+              <div class="flex justify-between text-[10px] font-mono text-slate-500 dark:text-slate-400 mt-0.5">
+                <span>10% Cocaína</span>
+                <span>50 / 50</span>
+                <span>90% Cocaína</span>
+              </div>
+            </div>
+
+            <label class="flex items-center gap-2 cursor-pointer select-none pt-1 border-t border-amber-500/20 text-xs">
+              <input type="checkbox" id="chk-overlay-cocaine" checked onchange="drawSpectrum()" class="rounded text-amber-500 focus:ring-0" />
+              <span class="text-slate-700 dark:text-slate-200 font-medium">Sobrepor referência de Cocaína pura</span>
+            </label>
+          </div>
+
+          <!-- Card de Resumo Químico do Composto Ativo -->
+          <div id="compound-info-card" class="mt-3 p-3.5 rounded-xl bg-slate-50 dark:bg-slate-900/90 border border-slate-200 dark:border-slate-800">
+            <div class="flex items-start justify-between gap-2 mb-1.5">
+              <div>
+                <h3 id="info-name" class="text-sm font-bold text-slate-900 dark:text-white">Cocaína (Referência)</h3>
+                <p id="info-class" class="text-xs font-medium text-emerald-600 dark:text-emerald-400">Alcaloide Tropânico / Diéster</p>
+              </div>
+              <span id="info-mw" class="font-mono text-[11px] text-slate-500 dark:text-slate-400 bg-slate-200/60 dark:bg-slate-800 px-2 py-0.5 rounded">303,35 g/mol</span>
+            </div>
+            <p id="info-desc" class="text-xs text-slate-600 dark:text-slate-300 leading-relaxed mb-2">
+              Padrão de referência forense.
+            </p>
+            <button onclick="cloneCompoundToBuilder()" class="w-full py-1.5 px-3 rounded-lg text-xs font-medium bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-600 dark:text-emerald-400 border border-emerald-500/30 transition-colors flex items-center justify-center gap-1.5">
+              <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" />
+              </svg>
+              <span>Editar bandas no Construtor</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- PAINEL 2: CONSTRUTOR DE ESPECTRO / MISTURA PERSONALIZADA -->
+        <div id="panel-builder" class="hidden space-y-4">
+          <div>
+            <div class="flex items-center justify-between mb-2">
+              <span class="text-xs font-semibold uppercase tracking-wider text-slate-400">Grupos Funcionais (Ativar/Desativar)</span>
+              <button onclick="clearBuilder()" class="text-[11px] text-rose-500 hover:underline">Limpar tudo</button>
+            </div>
+            <div id="functional-groups-grid" class="grid grid-cols-2 gap-1.5">
+              <!-- Checkboxes de grupos funcionais via JS -->
+            </div>
+          </div>
+
+          <!-- Adicionar Pico Customizado -->
+          <div class="pt-3 border-t border-slate-200 dark:border-slate-800">
+            <span class="block text-xs font-semibold uppercase tracking-wider text-slate-400 mb-2">Adicionar Banda Customizada</span>
+            <form id="custom-peak-form" onsubmit="addCustomPeak(event)" class="space-y-2.5">
+              <div class="grid grid-cols-3 gap-2">
+                <div>
+                  <label class="block text-[11px] text-slate-500 dark:text-slate-400 mb-1">Posição (cm⁻¹)</label>
+                  <input type="number" id="custom-pos" min="400" max="4000" value="1715" required class="w-full px-2.5 py-1.5 rounded-lg text-xs font-mono bg-slate-50 dark:bg-slate-900 border border-slate-300 dark:border-slate-700 focus:outline-none focus:border-emerald-500" />
+                </div>
+                <div>
+                  <label class="block text-[11px] text-slate-500 dark:text-slate-400 mb-1">Intensidade (%)</label>
+                  <input type="number" id="custom-int" min="5" max="98" value="80" required class="w-full px-2.5 py-1.5 rounded-lg text-xs font-mono bg-slate-50 dark:bg-slate-900 border border-slate-300 dark:border-slate-700 focus:outline-none focus:border-emerald-500" />
+                </div>
+                <div>
+                  <label class="block text-[11px] text-slate-500 dark:text-slate-400 mb-1">Largura (cm⁻¹)</label>
+                  <input type="number" id="custom-width" min="4" max="450" value="25" required class="w-full px-2.5 py-1.5 rounded-lg text-xs font-mono bg-slate-50 dark:bg-slate-900 border border-slate-300 dark:border-slate-700 focus:outline-none focus:border-emerald-500" />
+                </div>
+              </div>
+              <div class="flex gap-2">
+                <input type="text" id="custom-label" placeholder="Ex: Estiramento C=O cetona" required class="flex-1 px-2.5 py-1.5 rounded-lg text-xs bg-slate-50 dark:bg-slate-900 border border-slate-300 dark:border-slate-700 focus:outline-none focus:border-emerald-500" />
+                <button type="submit" class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-emerald-600 hover:bg-emerald-500 text-white transition-colors">
+                  + Pico
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      </div>
+
+      <!-- PARÂMETROS DO ESPECTRÔMETRO -->
+      <div class="bg-white dark:bg-[#111827] rounded-2xl border border-slate-200 dark:border-slate-800 p-4 shadow-sm space-y-3.5">
+        <div class="flex items-center justify-between">
+          <h2 class="text-xs font-semibold uppercase tracking-wider text-slate-400 flex items-center gap-1.5">
+            <svg class="w-4 h-4 text-emerald-500" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M12 6V4m0 2a2 2 0 100 4m0-4a2 2 0 110 4m-6 8a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4m6 6v10m6-2a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4" />
+            </svg>
+            Parâmetros Instrumentais
+          </h2>
+          <button onclick="resetInstrumentParams()" class="text-[11px] text-slate-400 hover:text-emerald-400 transition-colors">Padrão</button>
+        </div>
+
+        <!-- Ruído Instrumental -->
+        <div>
+          <div class="flex justify-between text-xs mb-1">
+            <span class="text-slate-600 dark:text-slate-300">Ruído Térmico (Detector DTGS)</span>
+            <span id="val-noise" class="font-mono text-emerald-500">0.4%</span>
+          </div>
+          <input type="range" id="slider-noise" min="0" max="3" step="0.1" value="0.4" oninput="updateInstrumentParams()" class="w-full accent-emerald-500 cursor-pointer" />
+        </div>
+
+        <!-- Resolução Espectral -->
+        <div>
+          <div class="flex justify-between text-xs mb-1">
+            <span class="text-slate-600 dark:text-slate-300">Alargamento / Resolução Espectral</span>
+            <span id="val-resolution" class="font-mono text-cyan-500">4 cm⁻¹</span>
+          </div>
+          <input type="range" id="slider-resolution" min="2" max="16" step="1" value="4" oninput="updateInstrumentParams()" class="w-full accent-cyan-500 cursor-pointer" />
+        </div>
+
+        <!-- Ondulação de Linha de Base -->
+        <div>
+          <div class="flex justify-between text-xs mb-1">
+            <span class="text-slate-600 dark:text-slate-300">Deriva da Linha de Base</span>
+            <span id="val-baseline" class="font-mono text-amber-500">1.5%</span>
+          </div>
+          <input type="range" id="slider-baseline" min="0" max="8" step="0.5" value="1.5" oninput="updateInstrumentParams()" class="w-full accent-amber-500 cursor-pointer" />
+        </div>
+
+        <!-- Opções Visuais -->
+        <div class="pt-2 border-t border-slate-200 dark:border-slate-800 flex flex-wrap gap-3 text-xs">
+          <label class="flex items-center gap-2 cursor-pointer select-none">
+            <input type="checkbox" id="chk-regions" checked onchange="drawSpectrum()" class="rounded text-emerald-500 focus:ring-0" />
+            <span class="text-slate-600 dark:text-slate-300">Regiões Diagnósticas</span>
+          </label>
+          <label class="flex items-center gap-2 cursor-pointer select-none">
+            <input type="checkbox" id="chk-peak-labels" checked onchange="drawSpectrum()" class="rounded text-emerald-500 focus:ring-0" />
+            <span class="text-slate-600 dark:text-slate-300">Rótulos nos Picos</span>
+          </label>
+        </div>
+      </div>
+
+    </aside>
+
+    <!-- COLUNA DIREITA: Visor Espectral + Visor Molecular 3D & Tabela de Correlação (8 cols no desktop) -->
+    <section class="lg:col-span-8 flex flex-col gap-4">
+
+      <!-- GRADE SUPERIOR: ESPECTRO FTIR (7 cols) + MODELO MOLECULAR 3D (5 cols) -->
+      <div class="grid grid-cols-1 xl:grid-cols-12 gap-4">
+
+        <!-- VISOR DO ESPECTRO FTIR -->
+        <div class="xl:col-span-7 bg-white dark:bg-[#111827] rounded-2xl border border-slate-200 dark:border-slate-800 p-4 shadow-sm flex flex-col">
+          <!-- Barra Superior do Visor -->
+          <div class="flex flex-wrap items-center justify-between gap-2 pb-3 mb-2 border-b border-slate-200 dark:border-slate-800">
+            <div class="flex items-center gap-2 min-w-0">
+              <span class="w-2 h-2 rounded-full bg-emerald-500 animate-pulse shrink-0"></span>
+              <span id="chart-title" class="text-xs font-semibold text-slate-700 dark:text-slate-200 truncate">Espectro FTIR: Cocaína (Referência) (C₁₇H₂₁NO₄)</span>
+            </div>
+
+            <!-- Leitura Digital em Tempo Real do Cursor -->
+            <div class="flex flex-wrap items-center gap-2">
+              <div class="flex items-center gap-2.5 px-2.5 py-1 rounded-lg bg-slate-100 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 font-mono text-xs">
+                <div>
+                  <span class="text-slate-400">ν̃:</span>
+                  <span id="readout-wn" class="font-bold text-cyan-600 dark:text-cyan-400">----</span>
+                  <span class="text-slate-400 text-[10px]">cm⁻¹</span>
+                </div>
+                <span class="text-slate-300 dark:text-slate-700">|</span>
+                <div>
+                  <span id="readout-y-label" class="text-slate-400">%T:</span>
+                  <span id="readout-y-val" class="font-bold text-emerald-600 dark:text-emerald-400">---.-</span>
+                </div>
+              </div>
+
+              <!-- Botões de Zoom -->
+              <div class="flex items-center gap-1">
+                <button onclick="zoomSpectrum(0.75)" title="Aproximar Zoom" class="p-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-600 dark:text-slate-300 transition-colors">
+                  <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0zM10 7v3m0 0v3m0-3h3m-3 0H7" />
+                  </svg>
+                </button>
+                <button onclick="zoomSpectrum(1.33)" title="Afastar Zoom" class="p-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-600 dark:text-slate-300 transition-colors">
+                  <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0zM13 10H7" />
+                  </svg>
+                </button>
+                <button onclick="resetZoom()" title="Resetar Visualização (4000–400 cm⁻¹)" class="px-2 py-1.5 rounded-lg text-[11px] font-medium bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-600 dark:text-slate-300 transition-colors">
+                  Resetar
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <!-- Banner de Identificação Dinâmica no Hover -->
+          <div id="hover-band-banner" class="mb-2 px-3 py-1.5 rounded-xl bg-slate-50 dark:bg-slate-900/80 border border-slate-200 dark:border-slate-800 flex items-center justify-between gap-2 text-xs min-h-[36px]">
+            <span id="hover-band-text" class="text-slate-500 dark:text-slate-400">
+              Clique ou passe o cursor sobre uma banda para animar a vibração no modelo 3D.
+            </span>
+            <span id="hover-band-tag" class="hidden shrink-0 font-mono text-[11px] px-2 py-0.5 rounded bg-emerald-500/15 text-emerald-500 font-semibold"></span>
+          </div>
+
+          <!-- Container Responsivo do Canvas Espectral -->
+          <div id="canvas-wrapper" class="relative w-full h-[330px] sm:h-[370px] rounded-xl overflow-hidden border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#090d14] cursor-crosshair">
+            <canvas id="ftir-canvas" class="w-full h-full block"></canvas>
+          </div>
+
+          <!-- Legenda das Regiões Espectrais -->
+          <div class="mt-2.5 flex flex-wrap items-center justify-between gap-2 text-[10px] text-slate-500 dark:text-slate-400">
+            <div class="flex flex-wrap items-center gap-2.5">
+              <span class="flex items-center gap-1"><span class="w-2 h-2 rounded-sm bg-blue-500/30 border border-blue-500/50"></span> 4000–2500: X–H</span>
+              <span class="flex items-center gap-1"><span class="w-2 h-2 rounded-sm bg-purple-500/30 border border-purple-500/50"></span> 2500–2000: Triplas</span>
+              <span class="flex items-center gap-1"><span class="w-2 h-2 rounded-sm bg-amber-500/30 border border-amber-500/50"></span> 2000–1500: Duplas</span>
+              <span class="flex items-center gap-1"><span class="w-2 h-2 rounded-sm bg-emerald-500/30 border border-emerald-500/50"></span> 1500–400: Impressão Digital</span>
+            </div>
+            <span class="font-mono">4000 → 400 cm⁻¹</span>
+          </div>
+        </div>
+
+        <!-- VISOR MOLECULAR 3D & MODOS VIBRACIONAIS -->
+        <div class="xl:col-span-5 bg-white dark:bg-[#111827] rounded-2xl border border-slate-200 dark:border-slate-800 p-4 shadow-sm flex flex-col justify-between">
+          <div>
+            <!-- Cabeçalho do Visor 3D -->
+            <div class="flex items-center justify-between gap-2 pb-3 mb-2 border-b border-slate-200 dark:border-slate-800">
+              <div class="flex items-center gap-2">
+                <svg class="w-4 h-4 text-cyan-500 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M21 16V8a2 2 0 00-1-1.73l-7-4a2 2 0 00-2 0l-7 4A2 2 0 003 8v8a2 2 0 001 1.73l7 4a2 2 0 002 0l7-4A2 2 0 0021 16z" />
+                  <polyline points="3.27 6.96 12 12.01 20.73 6.96" />
+                  <line x1="12" y1="22.08" x2="12" y2="12" />
+                </svg>
+                <h2 class="text-xs font-bold uppercase tracking-wider text-slate-700 dark:text-slate-200">Modelo 3D & Vibração</h2>
+              </div>
+              <span id="mol3d-freq-badge" class="font-mono text-[11px] font-semibold px-2 py-0.5 rounded-md bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400">
+                Repouso
+              </span>
+            </div>
+
+            <!-- Filtro de Exibição para Misturas Binárias (Ambos vs Individual) -->
+            <div id="mol3d-mixture-tabs" class="hidden mb-2 grid grid-cols-3 gap-1 p-1 rounded-xl bg-slate-100 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-[11px] font-semibold">
+              <button id="mol3d-view-both" onclick="setMol3DViewFilter('both')" class="py-1 px-2 rounded-lg bg-white dark:bg-slate-800 text-amber-600 dark:text-amber-400 shadow-sm transition-all">
+                Mistura (2)
+              </button>
+              <button id="mol3d-view-cocaine" onclick="setMol3DViewFilter('cocaine')" class="py-1 px-2 rounded-lg text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white transition-all">
+                Cocaína
+              </button>
+              <button id="mol3d-view-adulterant" onclick="setMol3DViewFilter('adulterant')" class="py-1 px-2 rounded-lg text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white transition-all">
+                Adulterante
+              </button>
+            </div>
+
+            <!-- Container WebGL 3D -->
+            <div id="mol3d-wrapper" class="relative w-full h-[270px] sm:h-[305px] rounded-xl overflow-hidden border border-slate-200 dark:border-slate-800 bg-slate-950 cursor-grab active:cursor-grabbing">
+              <canvas id="mol3d-canvas" class="w-full h-full block"></canvas>
+
+              <!-- Etiquetas Flutuantes de Identificação das Moléculas na Cena 3D -->
+              <div id="mol3d-scene-labels" class="absolute top-2.5 left-2.5 right-2.5 flex items-center justify-between pointer-events-none text-[10px] font-mono">
+                <span id="mol3d-label-primary" class="px-2 py-0.5 rounded-md bg-slate-900/80 text-sky-400 border border-sky-500/30 backdrop-blur-sm">
+                  Cocaína (C₁₇H₂₁NO₄)
+                </span>
+                <span id="mol3d-label-secondary" class="hidden px-2 py-0.5 rounded-md bg-slate-900/80 text-amber-400 border border-amber-500/30 backdrop-blur-sm">
+                  Adulterante
+                </span>
+              </div>
+
+              <!-- Dica de Rotação -->
+              <div class="absolute bottom-2 left-2.5 pointer-events-none text-[10px] text-slate-400/80 bg-slate-900/60 px-2 py-0.5 rounded backdrop-blur-sm">
+                Arraste para girar • Scroll para zoom
+              </div>
+            </div>
+          </div>
+
+          <!-- Status da Vibração Selecionada & Controles 3D -->
+          <div class="mt-2.5 space-y-2">
+            <!-- Cartão da Vibração Ativa -->
+            <div id="mol3d-vib-card" class="p-2.5 rounded-xl bg-slate-50 dark:bg-slate-900/90 border border-slate-200 dark:border-slate-800 text-xs">
+              <div class="flex items-center justify-between gap-1 mb-0.5">
+                <span id="mol3d-vib-title" class="font-semibold text-slate-800 dark:text-slate-100 truncate">Nenhuma banda selecionada</span>
+                <span id="mol3d-vib-type" class="text-[10px] font-mono px-1.5 py-0.5 rounded bg-cyan-500/10 text-cyan-600 dark:text-cyan-400 shrink-0">3D Interativo</span>
+              </div>
+              <p id="mol3d-vib-desc" class="text-[11px] text-slate-500 dark:text-slate-400 leading-snug">
+                Clique em uma banda na tabela abaixo ou no espectro para destacar os átomos e ligações em vibração.
+              </p>
+            </div>
+
+            <!-- Barra de Controles da Animação 3D + Legenda CPK -->
+            <div class="flex flex-wrap items-center justify-between gap-2 pt-1">
+              <!-- Legenda de Elementos CPK -->
+              <div class="flex items-center gap-2 text-[10px] font-mono text-slate-500 dark:text-slate-400">
+                <span class="flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-full bg-slate-600 border border-slate-400"></span>C</span>
+                <span class="flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-full bg-slate-100 border border-slate-400"></span>H</span>
+                <span class="flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-full bg-rose-500"></span>O</span>
+                <span class="flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-full bg-blue-500"></span>N</span>
+              </div>
+
+              <!-- Botões Play/Pause, Auto-Rotação e Reset -->
+              <div class="flex items-center gap-1">
+                <button id="btn-vib-play" onclick="toggleVibAnimation()" title="Pausar/Retomar vibração" class="px-2 py-1 rounded-lg text-[11px] font-medium bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border border-emerald-500/30 hover:bg-emerald-500/25 transition-colors">
+                  Vibrar: ON
+                </button>
+                <button id="btn-mol-rotate" onclick="toggleMolAutoRotate()" title="Girar molécula automaticamente" class="px-2 py-1 rounded-lg text-[11px] font-medium bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-700 hover:bg-slate-200 dark:hover:bg-slate-700 transition-colors">
+                  Girar
+                </button>
+                <button onclick="reset3DCamera()" title="Centralizar câmera 3D" class="p-1 rounded-lg bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-700 hover:bg-slate-200 dark:hover:bg-slate-700 transition-colors">
+                  <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
+                  </svg>
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+      </div>
+
+      <!-- TABELA DE CORRELAÇÃO E BANDAS ATIVAS -->
+      <div class="bg-white dark:bg-[#111827] rounded-2xl border border-slate-200 dark:border-slate-800 p-4 shadow-sm">
+        <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+          <div>
+            <h2 class="text-sm font-bold text-slate-900 dark:text-white">Tabela de Correlação e Atribuição de Bandas</h2>
+            <p class="text-xs text-slate-500 dark:text-slate-400">Clique em uma banda abaixo para destacá-la no espectro e animar sua vibração no modelo 3D.</p>
+          </div>
+          <span id="active-peaks-count" class="font-mono text-xs px-2.5 py-1 rounded-lg bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300">
+            0 bandas ativas
+          </span>
+        </div>
+
+        <div class="overflow-x-auto rounded-xl border border-slate-200 dark:border-slate-800">
+          <table class="w-full text-left border-collapse text-xs">
+            <thead>
+              <tr class="bg-slate-50 dark:bg-slate-900/90 text-slate-500 dark:text-slate-400 border-b border-slate-200 dark:border-slate-800 uppercase text-[11px] tracking-wider">
+                <th class="py-2.5 px-3 font-semibold">Número de Onda (cm⁻¹)</th>
+                <th class="py-2.5 px-3 font-semibold">Origem / Substância</th>
+                <th class="py-2.5 px-3 font-semibold">Grupo Funcional</th>
+                <th class="py-2.5 px-3 font-semibold">Modo Vibracional</th>
+                <th class="py-2.5 px-3 font-semibold">Intensidade / Perfil</th>
+                <th class="py-2.5 px-3 font-semibold text-right">Ação</th>
+              </tr>
+            </thead>
+            <tbody id="peaks-table-body" class="divide-y divide-slate-200 dark:divide-slate-800">
+              <!-- Linhas preenchidas dinamicamente via JS -->
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+    </section>
+  </main>
+
+  <script>
+    // =========================================================================
+    // 1. BASE DE DADOS ESPECTROSCÓPICA (FORENSE, MISTURAS & COMPOSTOS ORGÂNICOS)
+    // =========================================================================
+    const COCAINE_PEAKS = [
+      { pos: 2950, intensity: 0.44, width: 18, shape: 'lorentz', source: 'Cocaína', molId: 'cocaine', vibKey: 'ch_aliph', group: 'C–H (Alifático sp³)', vibration: 'Estiramento C–H (anel tropano e metilas)', profileText: 'Média' },
+      { pos: 1738, intensity: 0.86, width: 11, shape: 'lorentz', source: 'Cocaína', molId: 'cocaine', vibKey: 'co_methyl', group: 'C=O (Éster Metílico)', vibration: 'Estiramento carbonila ν(C=O) não conjugada', profileText: 'Forte, aguda (dubleto)' },
+      { pos: 1712, intensity: 0.94, width: 12, shape: 'lorentz', source: 'Cocaína', molId: 'cocaine', vibKey: 'co_benzoyl', group: 'C=O (Éster Benzoato)', vibration: 'Estiramento carbonila ν(C=O) conjugada', profileText: 'Muito forte, aguda (dubleto)' },
+      { pos: 1601, intensity: 0.34, width: 10, shape: 'lorentz', source: 'Cocaína', molId: 'cocaine', vibKey: 'ring_cc', group: 'C=C (Aromático)', vibration: 'Estiramento do anel benzoato', profileText: 'Fraca a média, fina' },
+      { pos: 1584, intensity: 0.24, width: 10, shape: 'lorentz', source: 'Cocaína', molId: 'cocaine', vibKey: 'ring_cc', group: 'C=C (Aromático)', vibration: 'Estiramento do anel benzoato', profileText: 'Fraca, fina' },
+      { pos: 1452, intensity: 0.48, width: 14, shape: 'lorentz', source: 'Cocaína', molId: 'cocaine', vibKey: 'ch_bend', group: 'CH₂ / CH₃', vibration: 'Deformação angular assimétrica C–H', profileText: 'Média' },
+      { pos: 1275, intensity: 0.93, width: 14, shape: 'lorentz', source: 'Cocaína', molId: 'cocaine', vibKey: 'co_ester_benz', group: 'C–O–C (Benzoato)', vibration: 'Estiramento assimétrico C(=O)–O aromático', profileText: 'Muito forte' },
+      { pos: 1108, intensity: 0.80, width: 14, shape: 'lorentz', source: 'Cocaína', molId: 'cocaine', vibKey: 'co_ester_meth', group: 'C–O (Éster Metílico)', vibration: 'Estiramento C–O–CH₃', profileText: 'Forte' },
+      { pos: 1026, intensity: 0.45, width: 11, shape: 'lorentz', source: 'Cocaína', molId: 'cocaine', vibKey: 'ring_ch_ip', group: 'C–H (Aromático)', vibration: 'Deformação no plano do anel fenila', profileText: 'Média, aguda' },
+      { pos: 712,  intensity: 0.82, width: 10, shape: 'lorentz', source: 'Cocaína', molId: 'cocaine', vibKey: 'ring_ch_oop', group: 'Anel Monossubstituído', vibration: 'Deformação fora do plano C–H (benzoato)', profileText: 'Forte, aguda' }
+    ];
+
+    const CAFFEINE_PEAKS = [
+      { pos: 3112, intensity: 0.36, width: 11, shape: 'lorentz', source: 'Cafeína', molId: 'caffeine', vibKey: 'ch_imid', group: '=C–H (Imidazol)', vibration: 'Estiramento C–H heterocíclico (C8–H)', profileText: 'Média, aguda' },
+      { pos: 2955, intensity: 0.38, width: 15, shape: 'lorentz', source: 'Cafeína', molId: 'caffeine', vibKey: 'n_ch3', group: 'N–CH₃', vibration: 'Estiramento C–H dos grupos N-metila', profileText: 'Média' },
+      { pos: 1700, intensity: 0.91, width: 12, shape: 'lorentz', source: 'Cafeína', molId: 'caffeine', vibKey: 'co_c6', group: 'C=O (Amida C6)', vibration: 'Estiramento carbonila ν(C6=O) xantina', profileText: 'Muito forte' },
+      { pos: 1658, intensity: 0.95, width: 12, shape: 'lorentz', source: 'Cafeína', molId: 'caffeine', vibKey: 'co_c2', group: 'C=O (Amida C2)', vibration: 'Estiramento carbonila ν(C2=O) — Marcador chave', profileText: 'Muito forte, diagnóstica' },
+      { pos: 1548, intensity: 0.72, width: 12, shape: 'lorentz', source: 'Cafeína', molId: 'caffeine', vibKey: 'ring_xanthine', group: 'C=N / C=C (Xantina)', vibration: 'Estiramento do anel purínico', profileText: 'Forte, aguda' },
+      { pos: 1485, intensity: 0.56, width: 12, shape: 'lorentz', source: 'Cafeína', molId: 'caffeine', vibKey: 'n_ch3', group: 'N–CH₃', vibration: 'Deformação assimétrica N-metila', profileText: 'Média' },
+      { pos: 1359, intensity: 0.62, width: 12, shape: 'lorentz', source: 'Cafeína', molId: 'caffeine', vibKey: 'cn_imid', group: 'C–N (Xantina)', vibration: 'Estiramento C–N do anel imidazol', profileText: 'Média a forte' },
+      { pos: 1238, intensity: 0.58, width: 12, shape: 'lorentz', source: 'Cafeína', molId: 'caffeine', vibKey: 'cn_amide', group: 'C–N', vibration: 'Estiramento C–N de amida cíclica', profileText: 'Média a forte' },
+      { pos: 745,  intensity: 0.68, width: 10, shape: 'lorentz', source: 'Cafeína', molId: 'caffeine', vibKey: 'ring_oop', group: 'Anel Xantina', vibration: 'Deformação fora do plano do heterociclo', profileText: 'Forte, aguda' }
+    ];
+
+    const PROCAINE_PEAKS = [
+      { pos: 3460, intensity: 0.64, width: 16, shape: 'lorentz', source: 'Procaína', molId: 'procaine', vibKey: 'nh2_asym', group: 'N–H (Amina 1ª –NH₂)', vibration: 'Estiramento assimétrico –NH₂ aromático', profileText: 'Média a forte (dubleto)' },
+      { pos: 3350, intensity: 0.72, width: 16, shape: 'lorentz', source: 'Procaína', molId: 'procaine', vibKey: 'nh2_sym', group: 'N–H (Amina 1ª –NH₂)', vibration: 'Estiramento simétrico –NH₂ aromático', profileText: 'Forte (dubleto diagnóstico)' },
+      { pos: 3220, intensity: 0.34, width: 18, shape: 'gauss',   source: 'Procaína', molId: 'procaine', vibKey: 'nh2_bend', group: 'N–H (Sobreton)', vibration: 'Ressonância de Fermi (2 × δ NH₂)', profileText: 'Fraca a média, ombro' },
+      { pos: 1692, intensity: 0.92, width: 14, shape: 'lorentz', source: 'Procaína', molId: 'procaine', vibKey: 'co_ester', group: 'C=O (p-Aminobenzoato)', vibration: 'Estiramento carbonila fortemente conjugada', profileText: 'Muito forte' },
+      { pos: 1604, intensity: 0.84, width: 12, shape: 'lorentz', source: 'Procaína', molId: 'procaine', vibKey: 'nh2_bend', group: 'C=C / δ(NH₂)', vibration: 'Estiramento anel para-dissubstituído + NH₂', profileText: 'Forte' },
+      { pos: 1518, intensity: 0.78, width: 11, shape: 'lorentz', source: 'Procaína', molId: 'procaine', vibKey: 'ring_cc', group: 'C=C (Para-dissubst.)', vibration: 'Estiramento característico anel 1,4-dissubst.', profileText: 'Forte, diagnóstica' },
+      { pos: 1272, intensity: 0.88, width: 15, shape: 'lorentz', source: 'Procaína', molId: 'procaine', vibKey: 'co_single', group: 'C–O–C (Éster)', vibration: 'Estiramento assimétrico C(=O)–O', profileText: 'Muito forte' },
+      { pos: 1170, intensity: 0.76, width: 13, shape: 'lorentz', source: 'Procaína', molId: 'procaine', vibKey: 'cn_aryl', group: 'C–N / C–O', vibration: 'Estiramento C(aril)–N / O–CH₂', profileText: 'Forte' },
+      { pos: 845,  intensity: 0.66, width: 11, shape: 'lorentz', source: 'Procaína', molId: 'procaine', vibKey: 'ring_oop', group: 'C–H (1,4-Dissubst.)', vibration: 'Deformação fora do plano (2 H adjacentes)', profileText: 'Forte, diagnóstica' },
+      { pos: 770,  intensity: 0.62, width: 10, shape: 'lorentz', source: 'Procaína', molId: 'procaine', vibKey: 'ring_oop', group: 'Anel Aromático', vibration: 'Deformação fora do plano do anel p-aminobenzoato', profileText: 'Média a forte' }
+    ];
+
+    const LIDOCAINE_PEAKS = [
+      { pos: 3250, intensity: 0.68, width: 24, shape: 'gauss',   source: 'Lidocaína', molId: 'lidocaine', vibKey: 'nh_amide', group: 'N–H (Amida 2ª)', vibration: 'Estiramento N–H (ausente na cocaína pura)', profileText: 'Forte, diagnóstica' },
+      { pos: 2965, intensity: 0.52, width: 18, shape: 'lorentz', source: 'Lidocaína', molId: 'lidocaine', vibKey: 'ch_aliph', group: 'C–H (Dietilamino)', vibration: 'Estiramento C–H grupos etila e metila', profileText: 'Média' },
+      { pos: 1662, intensity: 0.94, width: 13, shape: 'lorentz', source: 'Lidocaína', molId: 'lidocaine', vibKey: 'co_amide1', group: 'C=O (Banda Amida I)', vibration: 'Estiramento carbonila de amida ν(C=O)', profileText: 'Muito forte, diagnóstica' },
+      { pos: 1542, intensity: 0.86, width: 14, shape: 'lorentz', source: 'Lidocaína', molId: 'lidocaine', vibKey: 'amide2', group: 'N–H / C–N (Amida II)', vibration: 'Acoplamento δ(N–H) + ν(C–N) amida trans', profileText: 'Muito forte, diagnóstica' },
+      { pos: 1492, intensity: 0.82, width: 13, shape: 'lorentz', source: 'Lidocaína', molId: 'lidocaine', vibKey: 'ring_cc', group: 'Amida II / Anel Xilil', vibration: 'Deformação N–H / estiramento C=C aromático', profileText: 'Forte' },
+      { pos: 1375, intensity: 0.44, width: 12, shape: 'lorentz', source: 'Lidocaína', molId: 'lidocaine', vibKey: 'ch_aliph', group: 'CH₃ (Aril-metila)', vibration: 'Deformação simétrica das 2 metilas orto', profileText: 'Média' },
+      { pos: 1210, intensity: 0.54, width: 14, shape: 'lorentz', source: 'Lidocaína', molId: 'lidocaine', vibKey: 'cn_tert', group: 'C–N (Amina 3ª)', vibration: 'Estiramento C–N dietilaminoacetamida', profileText: 'Média a forte' },
+      { pos: 765,  intensity: 0.78, width: 10, shape: 'lorentz', source: 'Lidocaína', molId: 'lidocaine', vibKey: 'ring_oop', group: 'C–H (1,2,3-Trissubst.)', vibration: 'Deformação fora do plano (3 H adjacentes)', profileText: 'Forte, aguda' }
+    ];
+
+    const COMPOUNDS = [
+      // --- CATEGORIA: FORENSE & MISTURAS ---
+      {
+        id: 'cocaine',
+        category: 'forensic',
+        isMixture: false,
+        name: 'Cocaína (Referência)',
+        formula: 'C₁₇H₂₁NO₄',
+        chemicalClass: 'Alcaloide Tropânico / Diéster',
+        mw: '303,35 g/mol',
+        description: 'Padrão de referência forense: caracteriza-se pela ausência total de bandas N–H/O–H acima de 3100 cm⁻¹, pelo dubleto intenso de carbonilas de éster em 1738 cm⁻¹ (metílico) e 1712 cm⁻¹ (benzoato), e bandas fortes em 1275, 1108 e 712 cm⁻¹.',
+        peaks: COCAINE_PEAKS
+      },
+      {
+        id: 'cocaine_caffeine',
+        category: 'forensic',
+        isMixture: true,
+        adulterantName: 'Cafeína',
+        adulterantFormula: 'C₈H₁₀N₄O₂',
+        basePeaks: COCAINE_PEAKS,
+        adulterantPeaks: CAFFEINE_PEAKS,
+        name: 'Cocaína + Cafeína',
+        formula: 'Mistura Binária',
+        chemicalClass: 'Análise Forense — Adulterante Estimulante',
+        mw: '303,35 + 194,19 g/mol',
+        description: 'A adição de cafeína introduz bandas diagnósticas de amida cíclica (xantina) em 1700 cm⁻¹ e 1658 cm⁻¹ (Banda C2=O), além do estiramento =C–H imidazólico em 3112 cm⁻¹ e banda de anel em 1548 e 745 cm⁻¹.',
+        peaks: []
+      },
+      {
+        id: 'cocaine_procaine',
+        category: 'forensic',
+        isMixture: true,
+        adulterantName: 'Procaína',
+        adulterantFormula: 'C₁₃H₂₀N₂O₂',
+        basePeaks: COCAINE_PEAKS,
+        adulterantPeaks: PROCAINE_PEAKS,
+        name: 'Cocaína + Procaína',
+        formula: 'Mistura Binária',
+        chemicalClass: 'Análise Forense — Anestésico Local',
+        mw: '303,35 + 236,31 g/mol',
+        description: 'A procaína é facilmente detectada pelo surgimento do dubleto de amina primária aromática (–NH₂) em 3460 e 3350 cm⁻¹ (região limpa na cocaína pura), carbonila deslocada para 1692 cm⁻¹ e banda de anel para-dissubstituído em 1518 e 845 cm⁻¹.',
+        peaks: []
+      },
+      {
+        id: 'cocaine_lidocaine',
+        category: 'forensic',
+        isMixture: true,
+        adulterantName: 'Lidocaína',
+        adulterantFormula: 'C₁₄H₂₂N₂O',
+        basePeaks: COCAINE_PEAKS,
+        adulterantPeaks: LIDOCAINE_PEAKS,
+        name: 'Cocaína + Lidocaína',
+        formula: 'Mistura Binária',
+        chemicalClass: 'Análise Forense — Anestésico Local',
+        mw: '303,35 + 234,34 g/mol',
+        description: 'A lidocaína acrescenta três marcadores inequívocos de amida secundária: estiramento N–H em 3250 cm⁻¹, Banda Amida I (C=O) muito intensa em 1662 cm⁻¹ e Banda Amida II em 1542 cm⁻¹, além de 765 cm⁻¹ (anel trissubstituído).',
+        peaks: []
+      },
+
+      // --- CATEGORIA: ORGÂNICOS & SOLVENTES ---
+      {
+        id: 'ethanol',
+        category: 'organic',
+        isMixture: false,
+        name: 'Etanol',
+        formula: 'C₂H₆O',
+        chemicalClass: 'Álcool Primário',
+        mw: '46,07 g/mol',
+        description: 'Apresenta banda larga e intensa de estiramento O–H (~3350 cm⁻¹) devido às ligações de hidrogênio intermoleculares, estiramentos C–H sp³ abaixo de 3000 cm⁻¹ e estiramento C–O intenso em ~1050 cm⁻¹.',
+        peaks: [
+          { pos: 3350, intensity: 0.82, width: 145, shape: 'gauss', source: 'Etanol', molId: 'ethanol', vibKey: 'oh_stretch', group: 'O–H (Álcool)', vibration: 'Estiramento (ν O–H) com ligação de H', profileText: 'Forte, muito larga' },
+          { pos: 2972, intensity: 0.58, width: 18, shape: 'lorentz', source: 'Etanol', molId: 'ethanol', vibKey: 'ch_stretch', group: 'C–H (sp³)', vibration: 'Estiramento assimétrico CH₃', profileText: 'Média, aguda' },
+          { pos: 2925, intensity: 0.42, width: 20, shape: 'lorentz', source: 'Etanol', molId: 'ethanol', vibKey: 'ch_stretch', group: 'C–H (sp³)', vibration: 'Estiramento assimétrico CH₂', profileText: 'Média' },
+          { pos: 2880, intensity: 0.36, width: 18, shape: 'lorentz', source: 'Etanol', molId: 'ethanol', vibKey: 'ch_stretch', group: 'C–H (sp³)', vibration: 'Estiramento simétrico CH₃/CH₂', profileText: 'Média' },
+          { pos: 1455, intensity: 0.25, width: 16, shape: 'lorentz', source: 'Etanol', molId: 'ethanol', vibKey: 'ch_bend', group: 'C–H (CH₂/CH₃)', vibration: 'Deformação angular (tesoura)', profileText: 'Fraca a média' },
+          { pos: 1380, intensity: 0.28, width: 14, shape: 'lorentz', source: 'Etanol', molId: 'ethanol', vibKey: 'ch_bend', group: 'C–H (CH₃)', vibration: 'Deformação simétrica (guarda-chuva)', profileText: 'Média' },
+          { pos: 1088, intensity: 0.55, width: 16, shape: 'lorentz', source: 'Etanol', molId: 'ethanol', vibKey: 'co_stretch', group: 'C–O', vibration: 'Estiramento assimétrico C–C–O', profileText: 'Média a forte' },
+          { pos: 1048, intensity: 0.85, width: 18, shape: 'lorentz', source: 'Etanol', molId: 'ethanol', vibKey: 'co_stretch', group: 'C–O (Álcool 1º)', vibration: 'Estiramento C–O característico', profileText: 'Forte, intensa' },
+          { pos: 880,  intensity: 0.32, width: 15, shape: 'lorentz', source: 'Etanol', molId: 'ethanol', vibKey: 'cc_stretch', group: 'C–C / O–H', vibration: 'Deformação fora do plano', profileText: 'Fraca a média' }
+        ]
+      },
+      {
+        id: 'acetone',
+        category: 'organic',
+        isMixture: false,
+        name: 'Acetona',
+        formula: 'C₃H₆O',
+        chemicalClass: 'Cetona Alifática',
+        mw: '58,08 g/mol',
+        description: 'Espectro clássico de cetona: ausência de banda O–H em 3300 cm⁻¹ e presença de um pico extremamente intenso e fino de carbonila (C=O) em 1715 cm⁻¹, acompanhado de deformações de metila em 1365 cm⁻¹.',
+        peaks: [
+          { pos: 3410, intensity: 0.08, width: 35, shape: 'gauss', source: 'Acetona', molId: 'acetone', vibKey: 'co_stretch', group: 'C=O (Sobreton)', vibration: 'Sobreton (2 × ν C=O)', profileText: 'Muito fraca' },
+          { pos: 3005, intensity: 0.26, width: 14, shape: 'lorentz', source: 'Acetona', molId: 'acetone', vibKey: 'ch_stretch', group: 'C–H (sp³)', vibration: 'Estiramento assimétrico CH₃', profileText: 'Fraca' },
+          { pos: 2925, intensity: 0.22, width: 16, shape: 'lorentz', source: 'Acetona', molId: 'acetone', vibKey: 'ch_stretch', group: 'C–H (sp³)', vibration: 'Estiramento simétrico CH₃', profileText: 'Fraca' },
+          { pos: 1715, intensity: 0.94, width: 12, shape: 'lorentz', source: 'Acetona', molId: 'acetone', vibKey: 'co_stretch', group: 'C=O (Cetona)', vibration: 'Estiramento carbonila ν(C=O)', profileText: 'Muito forte, aguda' },
+          { pos: 1422, intensity: 0.38, width: 14, shape: 'lorentz', source: 'Acetona', molId: 'acetone', vibKey: 'ch_bend', group: 'CH₃–C=O', vibration: 'Deformação assimétrica α-CH₃', profileText: 'Média' },
+          { pos: 1362, intensity: 0.68, width: 12, shape: 'lorentz', source: 'Acetona', molId: 'acetone', vibKey: 'ch_bend', group: 'CH₃–C=O', vibration: 'Deformação simétrica α-CH₃', profileText: 'Forte, aguda' },
+          { pos: 1222, intensity: 0.72, width: 13, shape: 'lorentz', source: 'Acetona', molId: 'acetone', vibKey: 'cc_skel', group: 'C–C(=O)–C', vibration: 'Estiramento assimétrico do esqueleto', profileText: 'Forte' },
+          { pos: 530,  intensity: 0.35, width: 14, shape: 'lorentz', source: 'Acetona', molId: 'acetone', vibKey: 'co_bend', group: 'C–C=O', vibration: 'Deformação no plano da carbonila', profileText: 'Média' }
+        ]
+      },
+      {
+        id: 'acetic_acid',
+        category: 'organic',
+        isMixture: false,
+        name: 'Ácido Acético',
+        formula: 'C₂H₄O₂',
+        chemicalClass: 'Ácido Carboxílico',
+        mw: '60,05 g/mol',
+        description: 'Identificado imediatamente pela banda O–H extremamente larga ("barba" de 3300 a 2500 cm⁻¹) causada por dímeros cíclicos por ligação de hidrogênio, sobreposta aos estiramentos C–H, e carbonila C=O em ~1712 cm⁻¹.',
+        peaks: [
+          { pos: 3040, intensity: 0.76, width: 240, shape: 'gauss', source: 'Ácido Acético', molId: 'acetic_acid', vibKey: 'oh_stretch', group: 'O–H (Ácido Carboxílico)', vibration: 'Estiramento O–H de dímero (3300–2500 cm⁻¹)', profileText: 'Forte, ultra-larga' },
+          { pos: 2940, intensity: 0.32, width: 22, shape: 'lorentz', source: 'Ácido Acético', molId: 'acetic_acid', vibKey: 'ch_stretch', group: 'C–H (sp³)', vibration: 'Estiramento C–H sobreposto ao O–H', profileText: 'Média (sobreposta)' },
+          { pos: 2630, intensity: 0.24, width: 45, shape: 'gauss', source: 'Ácido Acético', molId: 'acetic_acid', vibKey: 'oh_stretch', group: 'O–H (Combinação)', vibration: 'Bandas satélite de dímero ácido', profileText: 'Fraca, ombro' },
+          { pos: 1712, intensity: 0.93, width: 15, shape: 'lorentz', source: 'Ácido Acético', molId: 'acetic_acid', vibKey: 'co_double', group: 'C=O (Ácido)', vibration: 'Estiramento carbonila ν(C=O)', profileText: 'Muito forte, larga na base' },
+          { pos: 1412, intensity: 0.52, width: 16, shape: 'lorentz', source: 'Ácido Acético', molId: 'acetic_acid', vibKey: 'oh_bend', group: 'C–O–H', vibration: 'Deformação no plano O–H / CH₃', profileText: 'Média' },
+          { pos: 1290, intensity: 0.74, width: 18, shape: 'lorentz', source: 'Ácido Acético', molId: 'acetic_acid', vibKey: 'co_single', group: 'C–O (Ácido)', vibration: 'Estiramento C–O acoplado a δ(O–H)', profileText: 'Forte' },
+          { pos: 938,  intensity: 0.56, width: 28, shape: 'gauss', source: 'Ácido Acético', molId: 'acetic_acid', vibKey: 'oh_oop', group: 'O–H (Dímero)', vibration: 'Deformação fora do plano O–H···O', profileText: 'Média, larga' }
+        ]
+      },
+      {
+        id: 'toluene',
+        category: 'organic',
+        isMixture: false,
+        name: 'Tolueno',
+        formula: 'C₇H₈',
+        chemicalClass: 'Hidrocarboneto Aromático',
+        mw: '92,14 g/mol',
+        description: 'Combina estiramentos C–H aromáticos (sp²) logo acima de 3000 cm⁻¹ com C–H alifáticos (sp³) abaixo de 3000 cm⁻¹, bandas de anel aromático C=C em ~1605 e ~1495 cm⁻¹, e bandas intensas de flexão fora do plano em 728 e 695 cm⁻¹.',
+        peaks: [
+          { pos: 3062, intensity: 0.42, width: 12, shape: 'lorentz', source: 'Tolueno', molId: 'toluene', vibKey: 'ch_arom', group: 'C–H (Aromático sp²)', vibration: 'Estiramento =C–H do anel (>3000 cm⁻¹)', profileText: 'Média, aguda' },
+          { pos: 3028, intensity: 0.48, width: 12, shape: 'lorentz', source: 'Tolueno', molId: 'toluene', vibKey: 'ch_arom', group: 'C–H (Aromático sp²)', vibration: 'Estiramento =C–H do anel', profileText: 'Média' },
+          { pos: 2920, intensity: 0.45, width: 15, shape: 'lorentz', source: 'Tolueno', molId: 'toluene', vibKey: 'ch_methyl', group: 'C–H (Metila sp³)', vibration: 'Estiramento assimétrico –CH₃', profileText: 'Média' },
+          { pos: 2868, intensity: 0.25, width: 14, shape: 'lorentz', source: 'Tolueno', molId: 'toluene', vibKey: 'ch_methyl', group: 'C–H (Metila sp³)', vibration: 'Estiramento simétrico –CH₃', profileText: 'Fraca' },
+          { pos: 1605, intensity: 0.46, width: 10, shape: 'lorentz', source: 'Tolueno', molId: 'toluene', vibKey: 'ring_cc', group: 'C=C (Aromático)', vibration: 'Estiramento do anel aromático', profileText: 'Média, fina' },
+          { pos: 1496, intensity: 0.68, width: 10, shape: 'lorentz', source: 'Tolueno', molId: 'toluene', vibKey: 'ring_cc', group: 'C=C (Aromático)', vibration: 'Estiramento do anel aromático', profileText: 'Forte, fina' },
+          { pos: 1455, intensity: 0.36, width: 12, shape: 'lorentz', source: 'Tolueno', molId: 'toluene', vibKey: 'ch_bend', group: 'CH₃', vibration: 'Deformação assimétrica CH₃', profileText: 'Média' },
+          { pos: 728,  intensity: 0.88, width: 10, shape: 'lorentz', source: 'Tolueno', molId: 'toluene', vibKey: 'ring_oop', group: 'C–H (Monossubstituído)', vibration: 'Deformação fora do plano (5 H vizinhos)', profileText: 'Muito forte, aguda' },
+          { pos: 695,  intensity: 0.82, width: 9,  shape: 'lorentz', source: 'Tolueno', molId: 'toluene', vibKey: 'ring_oop', group: 'Anel Aromático', vibration: 'Deformação fora do plano do anel', profileText: 'Forte, aguda' }
+        ]
+      },
+      {
+        id: 'hexane',
+        category: 'organic',
+        isMixture: false,
+        name: 'n-Hexano',
+        formula: 'C₆H₁₄',
+        chemicalClass: 'Alcano Linear',
+        mw: '86,18 g/mol',
+        description: 'Espectro simples de referência para ligações saturadas: apresenta apenas estiramentos C–H sp³ (2960–2850 cm⁻¹) e deformações angulares de CH₂ (1465 cm⁻¹) e CH₃ (1378 cm⁻¹).',
+        peaks: [
+          { pos: 2958, intensity: 0.84, width: 14, shape: 'lorentz', source: 'n-Hexano', molId: 'hexane', vibKey: 'ch_methyl', group: 'C–H (CH₃ sp³)', vibration: 'Estiramento assimétrico –CH₃', profileText: 'Forte, aguda' },
+          { pos: 2926, intensity: 0.91, width: 16, shape: 'lorentz', source: 'n-Hexano', molId: 'hexane', vibKey: 'ch_methy', group: 'C–H (CH₂ sp³)', vibration: 'Estiramento assimétrico –CH₂–', profileText: 'Muito forte' },
+          { pos: 2872, intensity: 0.56, width: 14, shape: 'lorentz', source: 'n-Hexano', molId: 'hexane', vibKey: 'ch_methyl', group: 'C–H (CH₃ sp³)', vibration: 'Estiramento simétrico –CH₃', profileText: 'Média' },
+          { pos: 2856, intensity: 0.68, width: 14, shape: 'lorentz', source: 'n-Hexano', molId: 'hexane', vibKey: 'ch_methy', group: 'C–H (CH₂ sp³)', vibration: 'Estiramento simétrico –CH₂–', profileText: 'Forte' },
+          { pos: 1466, intensity: 0.54, width: 12, shape: 'lorentz', source: 'n-Hexano', molId: 'hexane', vibKey: 'ch_bend', group: 'CH₂ / CH₃', vibration: 'Deformação angular (tesoura)', profileText: 'Média' },
+          { pos: 1378, intensity: 0.38, width: 10, shape: 'lorentz', source: 'n-Hexano', molId: 'hexane', vibKey: 'ch_bend', group: 'CH₃', vibration: 'Deformação simétrica metila', profileText: 'Média, aguda' },
+          { pos: 724,  intensity: 0.28, width: 11, shape: 'lorentz', source: 'n-Hexano', molId: 'hexane', vibKey: 'ch_rock', group: '–(CH₂)ₙ– (n≥4)', vibration: 'Balanço (rocking) de cadeia metilênica', profileText: 'Fraca a média' }
+        ]
+      },
+      {
+        id: 'hexene',
+        category: 'organic',
+        isMixture: false,
+        name: '1-Hexeno',
+        formula: 'C₆H₁₂',
+        chemicalClass: 'Alceno Terminal',
+        mw: '84,16 g/mol',
+        description: 'Diferencia-se do hexano pelo estiramento vinílico =C–H em 3080 cm⁻¹, pelo estiramento C=C agudo em 1642 cm⁻¹ e pelas bandas intensas de deformação fora do plano de alceno terminal em 992 e 910 cm⁻¹.',
+        peaks: [
+          { pos: 3080, intensity: 0.42, width: 11, shape: 'lorentz', source: '1-Hexeno', molId: 'hexene', vibKey: 'ch_vinyl', group: '=C–H (Alceno sp²)', vibration: 'Estiramento vinílico =CH₂ (>3000 cm⁻¹)', profileText: 'Média, aguda' },
+          { pos: 2960, intensity: 0.78, width: 15, shape: 'lorentz', source: '1-Hexeno', molId: 'hexene', vibKey: 'ch_aliph', group: 'C–H (sp³)', vibration: 'Estiramento assimétrico CH₃/CH₂', profileText: 'Forte' },
+          { pos: 2928, intensity: 0.82, width: 16, shape: 'lorentz', source: '1-Hexeno', molId: 'hexene', vibKey: 'ch_aliph', group: 'C–H (sp³)', vibration: 'Estiramento assimétrico CH₂', profileText: 'Forte' },
+          { pos: 2860, intensity: 0.55, width: 14, shape: 'lorentz', source: '1-Hexeno', molId: 'hexene', vibKey: 'ch_aliph', group: 'C–H (sp³)', vibration: 'Estiramento simétrico CH₃/CH₂', profileText: 'Média' },
+          { pos: 1642, intensity: 0.52, width: 10, shape: 'lorentz', source: '1-Hexeno', molId: 'hexene', vibKey: 'cc_double', group: 'C=C (Alceno)', vibration: 'Estiramento dupla ligação ν(C=C)', profileText: 'Média, aguda' },
+          { pos: 1465, intensity: 0.42, width: 12, shape: 'lorentz', source: '1-Hexeno', molId: 'hexene', vibKey: 'ch_bend', group: 'CH₂', vibration: 'Deformação angular CH₂', profileText: 'Média' },
+          { pos: 992,  intensity: 0.58, width: 11, shape: 'lorentz', source: '1-Hexeno', molId: 'hexene', vibKey: 'vinyl_oop', group: 'R–CH=CH₂', vibration: 'Deformação fora do plano trans =C–H', profileText: 'Média a forte' },
+          { pos: 910,  intensity: 0.84, width: 11, shape: 'lorentz', source: '1-Hexeno', molId: 'hexene', vibKey: 'vinyl_oop', group: 'R–CH=CH₂', vibration: 'Deformação fora do plano =CH₂ terminal', profileText: 'Forte, aguda' }
+        ]
+      },
+      {
+        id: 'aniline',
+        category: 'organic',
+        isMixture: false,
+        name: 'Anilina',
+        formula: 'C₆H₇N',
+        chemicalClass: 'Amina Aromática Primária',
+        mw: '93,13 g/mol',
+        description: 'Aminas primárias (–NH₂) exibem um dubleto característico de estiramento N–H (assimétrico em ~3435 cm⁻¹ e simétrico em ~3355 cm⁻¹), além de deformação N–H em ~1620 cm⁻¹ e estiramento C–N aromático em ~1275 cm⁻¹.',
+        peaks: [
+          { pos: 3435, intensity: 0.56, width: 18, shape: 'lorentz', source: 'Anilina', molId: 'aniline', vibKey: 'nh2_asym', group: 'N–H (Amina 1ª)', vibration: 'Estiramento assimétrico –NH₂', profileText: 'Média (dubleto)' },
+          { pos: 3356, intensity: 0.64, width: 18, shape: 'lorentz', source: 'Anilina', molId: 'aniline', vibKey: 'nh2_sym', group: 'N–H (Amina 1ª)', vibration: 'Estiramento simétrico –NH₂', profileText: 'Média (dubleto)' },
+          { pos: 3215, intensity: 0.24, width: 20, shape: 'gauss', source: 'Anilina', molId: 'aniline', vibKey: 'nh2_bend', group: 'N–H (Sobreton)', vibration: 'Ressonância de Fermi (2 × δ NH₂)', profileText: 'Fraca, ombro' },
+          { pos: 3038, intensity: 0.34, width: 13, shape: 'lorentz', source: 'Anilina', molId: 'aniline', vibKey: 'ch_arom', group: 'C–H (Aromático)', vibration: 'Estiramento =C–H do anel', profileText: 'Fraca a média' },
+          { pos: 1620, intensity: 0.78, width: 14, shape: 'lorentz', source: 'Anilina', molId: 'aniline', vibKey: 'nh2_bend', group: 'N–H (Tesoura)', vibration: 'Deformação angular no plano –NH₂', profileText: 'Forte' },
+          { pos: 1602, intensity: 0.65, width: 11, shape: 'lorentz', source: 'Anilina', molId: 'aniline', vibKey: 'ring_cc', group: 'C=C (Aromático)', vibration: 'Estiramento do anel benzênico', profileText: 'Forte' },
+          { pos: 1498, intensity: 0.82, width: 11, shape: 'lorentz', source: 'Anilina', molId: 'aniline', vibKey: 'ring_cc', group: 'C=C (Aromático)', vibration: 'Estiramento do anel benzênico', profileText: 'Forte' },
+          { pos: 1276, intensity: 0.68, width: 14, shape: 'lorentz', source: 'Anilina', molId: 'aniline', vibKey: 'cn_aryl', group: 'C–N (Arilamina)', vibration: 'Estiramento C(sp²)–N', profileText: 'Forte' },
+          { pos: 752,  intensity: 0.85, width: 11, shape: 'lorentz', source: 'Anilina', molId: 'aniline', vibKey: 'ring_oop', group: 'Anel Aromático', vibration: 'Deformação fora do plano C–H', profileText: 'Forte' },
+          { pos: 692,  intensity: 0.78, width: 10, shape: 'lorentz', source: 'Anilina', molId: 'aniline', vibKey: 'ring_oop', group: 'Anel Aromático', vibration: 'Deformação fora do plano do anel', profileText: 'Forte' }
+        ]
+      },
+      {
+        id: 'acetonitrile',
+        category: 'organic',
+        isMixture: false,
+        name: 'Acetonitrila',
+        formula: 'C₂H₃N',
+        chemicalClass: 'Nitrila',
+        mw: '41,05 g/mol',
+        description: 'Possui o sinal diagnóstico inconfundível da região de ligações triplas (2500–2000 cm⁻¹): um pico muito agudo e de intensidade média-forte em 2253 cm⁻¹ correspondente ao estiramento C≡N.',
+        peaks: [
+          { pos: 3002, intensity: 0.25, width: 14, shape: 'lorentz', source: 'Acetonitrila', molId: 'acetonitrile', vibKey: 'ch_stretch', group: 'C–H (CH₃)', vibration: 'Estiramento assimétrico C–H', profileText: 'Fraca' },
+          { pos: 2944, intensity: 0.28, width: 13, shape: 'lorentz', source: 'Acetonitrila', molId: 'acetonitrile', vibKey: 'ch_stretch', group: 'C–H (CH₃)', vibration: 'Estiramento simétrico C–H', profileText: 'Fraca' },
+          { pos: 2292, intensity: 0.24, width: 9,  shape: 'lorentz', source: 'Acetonitrila', molId: 'acetonitrile', vibKey: 'cn_triple', group: 'Combinação', vibration: 'Banda de combinação (δ CH₃ + ν C–C)', profileText: 'Fraca, aguda' },
+          { pos: 2253, intensity: 0.76, width: 8,  shape: 'lorentz', source: 'Acetonitrila', molId: 'acetonitrile', vibKey: 'cn_triple', group: 'C≡N (Nitrila)', vibration: 'Estiramento ligação tripla ν(C≡N)', profileText: 'Forte, muito aguda' },
+          { pos: 1444, intensity: 0.44, width: 14, shape: 'lorentz', source: 'Acetonitrila', molId: 'acetonitrile', vibKey: 'ch_bend', group: 'CH₃', vibration: 'Deformação assimétrica CH₃', profileText: 'Média' },
+          { pos: 1376, intensity: 0.52, width: 11, shape: 'lorentz', source: 'Acetonitrila', molId: 'acetonitrile', vibKey: 'ch_bend', group: 'CH₃', vibration: 'Deformação simétrica CH₃', profileText: 'Média' },
+          { pos: 1040, intensity: 0.35, width: 13, shape: 'lorentz', source: 'Acetonitrila', molId: 'acetonitrile', vibKey: 'ch_bend', group: 'CH₃', vibration: 'Balanço (rocking) metila', profileText: 'Fraca a média' },
+          { pos: 918,  intensity: 0.42, width: 11, shape: 'lorentz', source: 'Acetonitrila', molId: 'acetonitrile', vibKey: 'cc_stretch', group: 'C–C≡N', vibration: 'Estiramento C–C adjacente à nitrila', profileText: 'Média' }
+        ]
+      },
+      {
+        id: 'ethyl_acetate',
+        category: 'organic',
+        isMixture: false,
+        name: 'Acetato de Etila',
+        formula: 'C₄H₈O₂',
+        chemicalClass: 'Éster Alifático',
+        mw: '88,11 g/mol',
+        description: 'Segue a "Regra dos Três Picos" dos ésteres: banda C=O intensa em frequência mais alta que cetonas (~1742 cm⁻¹) e duas bandas muito fortes de estiramento C–O em ~1242 cm⁻¹ e ~1048 cm⁻¹.',
+        peaks: [
+          { pos: 2984, intensity: 0.48, width: 16, shape: 'lorentz', source: 'Acetato de Etila', molId: 'ethyl_acetate', vibKey: 'ch_stretch', group: 'C–H (sp³)', vibration: 'Estiramento assimétrico CH₃/CH₂', profileText: 'Média' },
+          { pos: 2940, intensity: 0.30, width: 16, shape: 'lorentz', source: 'Acetato de Etila', molId: 'ethyl_acetate', vibKey: 'ch_stretch', group: 'C–H (sp³)', vibration: 'Estiramento simétrico CH₃/CH₂', profileText: 'Fraca a média' },
+          { pos: 1742, intensity: 0.94, width: 13, shape: 'lorentz', source: 'Acetato de Etila', molId: 'ethyl_acetate', vibKey: 'co_double', group: 'C=O (Éster)', vibration: 'Estiramento carbonila de éster ν(C=O)', profileText: 'Muito forte, aguda' },
+          { pos: 1448, intensity: 0.32, width: 14, shape: 'lorentz', source: 'Acetato de Etila', molId: 'ethyl_acetate', vibKey: 'ch_bend', group: 'CH₂ / CH₃', vibration: 'Deformação angular C–H', profileText: 'Fraca a média' },
+          { pos: 1374, intensity: 0.56, width: 12, shape: 'lorentz', source: 'Acetato de Etila', molId: 'ethyl_acetate', vibKey: 'ch_bend', group: 'CH₃–C=O', vibration: 'Deformação simétrica metila', profileText: 'Média, aguda' },
+          { pos: 1242, intensity: 0.92, width: 18, shape: 'lorentz', source: 'Acetato de Etila', molId: 'ethyl_acetate', vibKey: 'co_acyl', group: 'C–O (Acil-O)', vibration: 'Estiramento assimétrico C(=O)–O', profileText: 'Muito forte, larga' },
+          { pos: 1048, intensity: 0.84, width: 16, shape: 'lorentz', source: 'Acetato de Etila', molId: 'ethyl_acetate', vibKey: 'co_alkyl', group: 'O–C (Alquil-O)', vibration: 'Estiramento O–CH₂–CH₃', profileText: 'Forte' },
+          { pos: 848,  intensity: 0.25, width: 14, shape: 'lorentz', source: 'Acetato de Etila', molId: 'ethyl_acetate', vibKey: 'co_alkyl', group: 'C–C', vibration: 'Estiramento do esqueleto', profileText: 'Fraca' }
+        ]
+      }
+    ];
+
+    // Grupos Funcionais disponíveis no Modo Construtor
+    const FUNCTIONAL_GROUP_PRESETS = [
+      {
+        id: 'fg_oh_alc',
+        name: '–OH (Álcool)',
+        hint: '~3350 cm⁻¹ (larga)',
+        peaks: [
+          { pos: 3350, intensity: 0.82, width: 140, shape: 'gauss', source: 'Construtor', molId: 'builder', vibKey: 'fg_oh_alc', group: 'O–H (Álcool)', vibration: 'Estiramento O–H com ligação de H', profileText: 'Forte, larga' },
+          { pos: 1055, intensity: 0.72, width: 18, shape: 'lorentz', source: 'Construtor', molId: 'builder', vibKey: 'fg_oh_alc', group: 'C–O (Álcool)', vibration: 'Estiramento C–O', profileText: 'Forte' }
+        ]
+      },
+      {
+        id: 'fg_oh_acid',
+        name: '–COOH (Ácido)',
+        hint: '3300–2500 + 1710 cm⁻¹',
+        peaks: [
+          { pos: 3020, intensity: 0.74, width: 230, shape: 'gauss', source: 'Construtor', molId: 'builder', vibKey: 'fg_oh_acid', group: 'O–H (Ácido)', vibration: 'Estiramento O–H de dímero', profileText: 'Forte, ultra-larga' },
+          { pos: 1712, intensity: 0.91, width: 15, shape: 'lorentz', source: 'Construtor', molId: 'builder', vibKey: 'fg_oh_acid', group: 'C=O (Ácido)', vibration: 'Estiramento carbonila ν(C=O)', profileText: 'Muito forte' },
+          { pos: 1285, intensity: 0.68, width: 18, shape: 'lorentz', source: 'Construtor', molId: 'builder', vibKey: 'fg_oh_acid', group: 'C–O (Ácido)', vibration: 'Estiramento C–O', profileText: 'Forte' }
+        ]
+      },
+      {
+        id: 'fg_co_ester',
+        name: 'C=O (Éster)',
+        hint: '~1738 + 1275 cm⁻¹',
+        peaks: [
+          { pos: 1738, intensity: 0.92, width: 13, shape: 'lorentz', source: 'Construtor', molId: 'builder', vibKey: 'fg_co_ester', group: 'C=O (Éster)', vibration: 'Estiramento carbonila ν(C=O)', profileText: 'Muito forte, aguda' },
+          { pos: 1275, intensity: 0.86, width: 16, shape: 'lorentz', source: 'Construtor', molId: 'builder', vibKey: 'fg_co_ester', group: 'C–O (Éster)', vibration: 'Estiramento C(=O)–O', profileText: 'Muito forte' }
+        ]
+      },
+      {
+        id: 'fg_co_amide',
+        name: 'C=O / N–H (Amida)',
+        hint: '3250, 1660, 1545 cm⁻¹',
+        peaks: [
+          { pos: 3250, intensity: 0.65, width: 22, shape: 'gauss', source: 'Construtor', molId: 'builder', vibKey: 'fg_co_amide', group: 'N–H (Amida 2ª)', vibration: 'Estiramento N–H', profileText: 'Forte' },
+          { pos: 1660, intensity: 0.93, width: 13, shape: 'lorentz', source: 'Construtor', molId: 'builder', vibKey: 'fg_co_amide', group: 'C=O (Amida I)', vibration: 'Estiramento carbonila ν(C=O)', profileText: 'Muito forte' },
+          { pos: 1545, intensity: 0.82, width: 14, shape: 'lorentz', source: 'Construtor', molId: 'builder', vibKey: 'fg_co_amide', group: 'N–H / C–N (Amida II)', vibration: 'Deformação N–H + ν(C–N)', profileText: 'Forte' }
+        ]
+      },
+      {
+        id: 'fg_cn',
+        name: 'C≡N (Nitrila)',
+        hint: '~2250 cm⁻¹ (aguda)',
+        peaks: [
+          { pos: 2252, intensity: 0.76, width: 8, shape: 'lorentz', source: 'Construtor', molId: 'builder', vibKey: 'fg_cn', group: 'C≡N (Nitrila)', vibration: 'Estiramento ligação tripla ν(C≡N)', profileText: 'Forte, muito aguda' }
+        ]
+      },
+      {
+        id: 'fg_alkene',
+        name: 'C=C (Alceno)',
+        hint: '3080 + 1642 cm⁻¹',
+        peaks: [
+          { pos: 3080, intensity: 0.40, width: 11, shape: 'lorentz', source: 'Construtor', molId: 'builder', vibKey: 'fg_alkene', group: '=C–H (Alceno)', vibration: 'Estiramento =C–H sp²', profileText: 'Média, aguda' },
+          { pos: 1642, intensity: 0.54, width: 10, shape: 'lorentz', source: 'Construtor', molId: 'builder', vibKey: 'fg_alkene', group: 'C=C (Alceno)', vibration: 'Estiramento ν(C=C)', profileText: 'Média, aguda' }
+        ]
+      },
+      {
+        id: 'fg_aromatic',
+        name: 'Anel Aromático',
+        hint: '3030, 1600, 1500, 710',
+        peaks: [
+          { pos: 3035, intensity: 0.44, width: 13, shape: 'lorentz', source: 'Construtor', molId: 'builder', vibKey: 'fg_aromatic', group: 'C–H (Aromático)', vibration: 'Estiramento =C–H sp²', profileText: 'Média' },
+          { pos: 1602, intensity: 0.48, width: 10, shape: 'lorentz', source: 'Construtor', molId: 'builder', vibKey: 'fg_aromatic', group: 'C=C (Aromático)', vibration: 'Estiramento do anel', profileText: 'Média, fina' },
+          { pos: 1496, intensity: 0.65, width: 10, shape: 'lorentz', source: 'Construtor', molId: 'builder', vibKey: 'fg_aromatic', group: 'C=C (Aromático)', vibration: 'Estiramento do anel', profileText: 'Forte, fina' },
+          { pos: 710,  intensity: 0.80, width: 11, shape: 'lorentz', source: 'Construtor', molId: 'builder', vibKey: 'fg_aromatic', group: 'C–H (Aromático)', vibration: 'Deformação fora do plano', profileText: 'Forte, aguda' }
+        ]
+      },
+      {
+        id: 'fg_ch_aliph',
+        name: 'C–H Alifático (sp³)',
+        hint: '2960–2850 + 1465 cm⁻¹',
+        peaks: [
+          { pos: 2960, intensity: 0.72, width: 15, shape: 'lorentz', source: 'Construtor', molId: 'builder', vibKey: 'fg_ch_aliph', group: 'C–H (sp³)', vibration: 'Estiramento assimétrico CH₃', profileText: 'Forte' },
+          { pos: 2925, intensity: 0.78, width: 16, shape: 'lorentz', source: 'Construtor', molId: 'builder', vibKey: 'fg_ch_aliph', group: 'C–H (sp³)', vibration: 'Estiramento assimétrico CH₂', profileText: 'Forte' },
+          { pos: 2855, intensity: 0.55, width: 14, shape: 'lorentz', source: 'Construtor', molId: 'builder', vibKey: 'fg_ch_aliph', group: 'C–H (sp³)', vibration: 'Estiramento simétrico CH₂/CH₃', profileText: 'Média' },
+          { pos: 1465, intensity: 0.42, width: 13, shape: 'lorentz', source: 'Construtor', molId: 'builder', vibKey: 'fg_ch_aliph', group: 'CH₂ / CH₃', vibration: 'Deformação angular C–H', profileText: 'Média' }
+        ]
+      },
+      {
+        id: 'fg_amine',
+        name: '–NH₂ (Amina 1ª)',
+        hint: '3460 / 3350 cm⁻¹',
+        peaks: [
+          { pos: 3460, intensity: 0.58, width: 16, shape: 'lorentz', source: 'Construtor', molId: 'builder', vibKey: 'fg_amine', group: 'N–H (Amina 1ª)', vibration: 'Estiramento assimétrico –NH₂', profileText: 'Média (dubleto)' },
+          { pos: 3350, intensity: 0.65, width: 16, shape: 'lorentz', source: 'Construtor', molId: 'builder', vibKey: 'fg_amine', group: 'N–H (Amina 1ª)', vibration: 'Estiramento simétrico –NH₂', profileText: 'Média a forte (dubleto)' },
+          { pos: 1618, intensity: 0.62, width: 15, shape: 'lorentz', source: 'Construtor', molId: 'builder', vibKey: 'fg_amine', group: 'N–H (Tesoura)', vibration: 'Deformação angular –NH₂', profileText: 'Média a forte' }
+        ]
+      },
+      {
+        id: 'fg_alkyne',
+        name: 'C≡C–H (Alcino)',
+        hint: '3300 + 2120 cm⁻¹',
+        peaks: [
+          { pos: 3300, intensity: 0.75, width: 11, shape: 'lorentz', source: 'Construtor', molId: 'builder', vibKey: 'fg_alkyne', group: '≡C–H (Alcino)', vibration: 'Estiramento ≡C–H sp (agudo)', profileText: 'Forte, aguda' },
+          { pos: 2120, intensity: 0.42, width: 10, shape: 'lorentz', source: 'Construtor', molId: 'builder', vibKey: 'fg_alkyne', group: 'C≡C (Alcino)', vibration: 'Estiramento ligação tripla ν(C≡C)', profileText: 'Média, aguda' }
+        ]
+      }
+    ];
+
+    // =========================================================================
+    // 2. ESTADO GLOBAL DA APLICAÇÃO
+    // =========================================================================
+    const state = {
+      mode: 'library', // 'library' | 'builder'
+      categoryFilter: 'all', // 'all' | 'forensic' | 'organic'
+      selectedCompoundId: 'cocaine',
+      mixtureCocainePct: 60, // Proporção de Cocaína nas misturas (10% a 90%)
+      mol3dViewFilter: 'both', // 'both' | 'cocaine' | 'adulterant'
+      activeFGIds: new Set(['fg_ch_aliph', 'fg_co_ester']),
+      customPeaks: [],
+      yMode: 'T', // 'T' (Transmitância %) | 'A' (Absorbância)
+      noiseLevel: 0.4,
+      resolution: 4,
+      baselineDrift: 1.5,
+      // Janela visível do eixo X (cm⁻¹)
+      wnMin: 400,
+      wnMax: 4000,
+      // Interação com o gráfico
+      hoverWn: null,
+      hoverPeak: null,
+      highlightedPeakIndex: null,
+      isDragging: false,
+      dragMoved: false,
+      dragStartX: 0,
+      dragStartWnMin: 400,
+      dragStartWnMax: 4000,
+      // Animação 3D
+      vibPlaying: true,
+      molAutoRotate: false,
+      // Cache dos pontos calculados
+      spectrumData: [],
+      referenceCocaineData: [],
+      noiseSeed: []
+    };
+
+    // Gera ruído determinístico suave para não tremer descontroladamente ao mover o mouse
+    function generateNoiseBuffer() {
+      state.noiseSeed = new Float32Array(4500);
+      let prev = 0;
+      for (let i = 0; i < state.noiseSeed.length; i++) {
+        const white = (Math.random() - 0.5) * 2;
+        prev = 0.65 * prev + 0.35 * white;
+        state.noiseSeed[i] = prev;
+      }
+    }
+
+    // =========================================================================
+    // 3. CÁLCULO FÍSICO DO ESPECTRO FTIR (BEER-LAMBERT + LORENTZ/GAUSS)
+    // =========================================================================
+    function scalePeakByFraction(peak, fraction) {
+      const clampedInt = Math.min(0.985, Math.max(0.01, peak.intensity));
+      const baseAbs = -Math.log10(1 - clampedInt);
+      const effectiveFactor = Math.pow(fraction, 0.85) * 1.15;
+      const scaledAbs = baseAbs * effectiveFactor;
+      const scaledInt = Math.min(0.98, Math.max(0.04, 1 - Math.pow(10, -scaledAbs)));
+      return {
+        ...peak,
+        intensity: scaledInt
+      };
+    }
+
+    function getActivePeaks() {
+      if (state.mode === 'library') {
+        const comp = COMPOUNDS.find(c => c.id === state.selectedCompoundId) || COMPOUNDS[0];
+        if (comp.isMixture) {
+          const fracCocaine = state.mixtureCocainePct / 100;
+          const fracAdulterant = 1 - fracCocaine;
+          const scaledBase = comp.basePeaks.map((p, idx) => ({
+            ...scalePeakByFraction(p, fracCocaine),
+            uid: `mix_base_${idx}`,
+            removable: false
+          }));
+          const scaledAdult = comp.adulterantPeaks.map((p, idx) => ({
+            ...scalePeakByFraction(p, fracAdulterant),
+            uid: `mix_adult_${idx}`,
+            removable: false
+          }));
+          return [...scaledBase, ...scaledAdult].sort((a, b) => b.pos - a.pos);
+        }
+        return comp.peaks.map((p, idx) => ({ ...p, uid: `lib_${idx}`, removable: false }));
+      } else {
+        const list = [];
+        FUNCTIONAL_GROUP_PRESETS.forEach(fg => {
+          if (state.activeFGIds.has(fg.id)) {
+            fg.peaks.forEach((p, idx) => {
+              list.push({ ...p, uid: `${fg.id}_${idx}`, removable: false });
+            });
+          }
+        });
+        state.customPeaks.forEach((p, idx) => {
+          list.push({ ...p, uid: `custom_${idx}`, removable: true, customIdx: idx });
+        });
+        return list.sort((a, b) => b.pos - a.pos);
+      }
+    }
+
+    function synthesizeCurveFromPeaks(peaksList, includeNoiseAndDrift = true) {
+      const step = 1; // 1 cm⁻¹ por ponto (3601 pontos de 4000 a 400)
+      const data = [];
+      const resFactor = state.resolution / 4; // 4 cm⁻¹ é a referência padrão
+
+      for (let wn = 4000; wn >= 400; wn -= step) {
+        let totalAbsorbance = 0;
+
+        for (let i = 0; i < peaksList.length; i++) {
+          const p = peaksList[i];
+          const clampedInt = Math.min(0.985, Math.max(0.01, p.intensity));
+          const peakAbs = -Math.log10(1 - clampedInt);
+          const effectiveWidth = Math.max(3, p.width * Math.sqrt(resFactor));
+          const delta = wn - p.pos;
+
+          let profile = 0;
+          if (p.shape === 'gauss') {
+            const sigma = effectiveWidth / 1.1774;
+            profile = Math.exp(-0.5 * (delta / sigma) * (delta / sigma));
+          } else {
+            const gamma = effectiveWidth;
+            profile = (gamma * gamma) / (delta * delta + gamma * gamma);
+          }
+
+          totalAbsorbance += peakAbs * profile;
+        }
+
+        let transmittance = 100 * Math.pow(10, -totalAbsorbance);
+
+        if (includeNoiseAndDrift) {
+          const drift = state.baselineDrift * (
+            0.55 * Math.sin(wn * 0.0022 + 0.8) +
+            0.30 * Math.cos(wn * 0.0055) -
+            0.15 * ((4000 - wn) / 3600)
+          );
+          const noise = state.noiseLevel * (state.noiseSeed[wn] || 0);
+          transmittance = Math.min(100, Math.max(0.3, transmittance + drift - Math.abs(drift * 0.3) + noise));
+        } else {
+          transmittance = Math.min(100, Math.max(0.3, transmittance));
+        }
+
+        const absorbance = Math.max(0, 2 - Math.log10(transmittance));
+        data.push({ wn, T: transmittance, A: absorbance });
+      }
+
+      return data;
+    }
+
+    function computeSpectrum() {
+      const peaks = getActivePeaks();
+      state.spectrumData = synthesizeCurveFromPeaks(peaks, true);
+      state.referenceCocaineData = synthesizeCurveFromPeaks(COCAINE_PEAKS, false);
+    }
+
+    // =========================================================================
+    // 4. RENDERIZAÇÃO DO GRÁFICO FTIR NO CANVAS (ALTA RESOLUÇÃO / RETINA)
+    // =========================================================================
+    const canvas = document.getElementById('ftir-canvas');
+    const ctx = canvas.getContext('2d');
+
+    function resizeCanvas() {
+      const wrapper = document.getElementById('canvas-wrapper');
+      const rect = wrapper.getBoundingClientRect();
+      const dpr = window.devicePixelRatio || 1;
+      canvas.width = rect.width * dpr;
+      canvas.height = rect.height * dpr;
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      drawSpectrum();
+    }
+
+    function wnToX(wn, plotLeft, plotWidth) {
+      const ratio = (state.wnMax - wn) / (state.wnMax - state.wnMin);
+      return plotLeft + ratio * plotWidth;
+    }
+
+    function xToWn(x, plotLeft, plotWidth) {
+      const ratio = (x - plotLeft) / plotWidth;
+      return state.wnMax - ratio * (state.wnMax - state.wnMin);
+    }
+
+    function valToY(val, plotTop, plotHeight) {
+      if (state.yMode === 'T') {
+        const ratio = (100 - val) / 100;
+        return plotTop + ratio * plotHeight;
+      } else {
+        const maxA = 2.0;
+        const clamped = Math.min(maxA, Math.max(0, val));
+        const ratio = 1 - (clamped / maxA);
+        return plotTop + ratio * plotHeight;
+      }
+    }
+
+    function drawSpectrum() {
+      const wrapper = document.getElementById('canvas-wrapper');
+      const width = wrapper.clientWidth;
+      const height = wrapper.clientHeight;
+      const isDark = document.documentElement.classList.contains('dark');
+
+      const padLeft = 54;
+      const padRight = 22;
+      const padTop = 24;
+      const padBottom = 42;
+      const plotWidth = width - padLeft - padRight;
+      const plotHeight = height - padTop - padBottom;
+
+      ctx.fillStyle = isDark ? '#090d14' : '#ffffff';
+      ctx.fillRect(0, 0, width, height);
+
+      // 1. Faixas de Regiões Diagnósticas
+      if (document.getElementById('chk-regions').checked) {
+        const regions = [
+          { from: 4000, to: 2500, color: isDark ? 'rgba(59, 130, 246, 0.05)' : 'rgba(59, 130, 246, 0.06)' },
+          { from: 2500, to: 2000, color: isDark ? 'rgba(168, 85, 247, 0.05)' : 'rgba(168, 85, 247, 0.06)' },
+          { from: 2000, to: 1500, color: isDark ? 'rgba(245, 158, 11, 0.05)' : 'rgba(245, 158, 11, 0.06)' },
+          { from: 1500, to: 400,  color: isDark ? 'rgba(16, 185, 129, 0.04)' : 'rgba(16, 185, 129, 0.05)' }
+        ];
+
+        regions.forEach(reg => {
+          const rMax = Math.min(state.wnMax, reg.from);
+          const rMin = Math.max(state.wnMin, reg.to);
+          if (rMax > rMin) {
+            const x1 = wnToX(rMax, padLeft, plotWidth);
+            const x2 = wnToX(rMin, padLeft, plotWidth);
+            ctx.fillStyle = reg.color;
+            ctx.fillRect(x1, padTop, x2 - x1, plotHeight);
+          }
+        });
+      }
+
+      // 2. Grade Principal e Secundária
+      ctx.lineWidth = 1;
+      const gridColor = isDark ? 'rgba(148, 163, 184, 0.12)' : 'rgba(15, 23, 42, 0.08)';
+      const subGridColor = isDark ? 'rgba(148, 163, 184, 0.05)' : 'rgba(15, 23, 42, 0.03)';
+      const textColor = isDark ? '#94a3b8' : '#475569';
+
+      ctx.font = '11px "JetBrains Mono", monospace';
+      ctx.textAlign = 'right';
+      ctx.textBaseline = 'middle';
+
+      if (state.yMode === 'T') {
+        for (let t = 0; t <= 100; t += 10) {
+          const y = valToY(t, padTop, plotHeight);
+          ctx.strokeStyle = t % 20 === 0 ? gridColor : subGridColor;
+          ctx.beginPath();
+          ctx.moveTo(padLeft, y);
+          ctx.lineTo(padLeft + plotWidth, y);
+          ctx.stroke();
+
+          if (t % 20 === 0) {
+            ctx.fillStyle = textColor;
+            ctx.fillText(`${t}%`, padLeft - 8, y);
+          }
+        }
+      } else {
+        for (let a = 0; a <= 2.001; a += 0.2) {
+          const y = valToY(a, padTop, plotHeight);
+          const isMajor = Math.round(a * 10) % 4 === 0;
+          ctx.strokeStyle = isMajor ? gridColor : subGridColor;
+          ctx.beginPath();
+          ctx.moveTo(padLeft, y);
+          ctx.lineTo(padLeft + plotWidth, y);
+          ctx.stroke();
+
+          if (isMajor) {
+            ctx.fillStyle = textColor;
+            ctx.fillText(a.toFixed(1), padLeft - 8, y);
+          }
+        }
+      }
+
+      // Grade Vertical (Eixo X - Número de Onda adaptativo ao zoom)
+      const span = state.wnMax - state.wnMin;
+      let majorStep = 500;
+      if (span <= 600) majorStep = 50;
+      else if (span <= 1400) majorStep = 100;
+      else if (span <= 2400) majorStep = 200;
+      const minorStep = majorStep / 2;
+
+      const firstTick = Math.floor(state.wnMax / minorStep) * minorStep;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'top';
+
+      for (let wn = firstTick; wn >= state.wnMin; wn -= minorStep) {
+        if (wn > state.wnMax) continue;
+        const x = wnToX(wn, padLeft, plotWidth);
+        const isMajor = wn % majorStep === 0;
+        ctx.strokeStyle = isMajor ? gridColor : subGridColor;
+        ctx.beginPath();
+        ctx.moveTo(x, padTop);
+        ctx.lineTo(x, padTop + plotHeight);
+        ctx.stroke();
+
+        if (isMajor) {
+          ctx.fillStyle = textColor;
+          ctx.fillText(`${wn}`, x, padTop + plotHeight + 8);
+        }
+      }
+
+      // 3. Títulos dos Eixos
+      ctx.fillStyle = isDark ? '#cbd5e1' : '#334155';
+      ctx.font = '600 11px "Inter", sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText('Número de Onda (cm⁻¹)', padLeft + plotWidth / 2, height - 14);
+
+      ctx.save();
+      ctx.translate(15, padTop + plotHeight / 2);
+      ctx.rotate(-Math.PI / 2);
+      ctx.fillText(state.yMode === 'T' ? 'Transmitância (%T)' : 'Absorbância (A)', 0, 0);
+      ctx.restore();
+
+      // 4. Destaque de Pico Selecionado na Tabela
+      const peaks = getActivePeaks();
+      if (state.highlightedPeakIndex !== null && peaks[state.highlightedPeakIndex]) {
+        const hp = peaks[state.highlightedPeakIndex];
+        if (hp.pos >= state.wnMin && hp.pos <= state.wnMax) {
+          const hx = wnToX(hp.pos, padLeft, plotWidth);
+          ctx.save();
+          ctx.strokeStyle = 'rgba(245, 158, 11, 0.7)';
+          ctx.setLineDash([4, 4]);
+          ctx.lineWidth = 1.5;
+          ctx.beginPath();
+          ctx.moveTo(hx, padTop);
+          ctx.lineTo(hx, padTop + plotHeight);
+          ctx.stroke();
+          ctx.restore();
+        }
+      }
+
+      // 5. Traçado da Curva Espectral FTIR
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(padLeft, padTop, plotWidth, plotHeight);
+      ctx.clip();
+
+      // 5A. Curva de Referência Tracejada de Cocaína Pura (quando em modo Mistura Forense)
+      const activeComp = COMPOUNDS.find(c => c.id === state.selectedCompoundId);
+      const showCocaineOverlay = state.mode === 'library'
+        && activeComp
+        && activeComp.isMixture
+        && document.getElementById('chk-overlay-cocaine').checked;
+
+      if (showCocaineOverlay && state.referenceCocaineData.length > 0) {
+        ctx.save();
+        ctx.beginPath();
+        let refStarted = false;
+        for (let i = 0; i < state.referenceCocaineData.length; i++) {
+          const pt = state.referenceCocaineData[i];
+          if (pt.wn > state.wnMax + 5 || pt.wn < state.wnMin - 5) continue;
+          const x = wnToX(pt.wn, padLeft, plotWidth);
+          const y = valToY(state.yMode === 'T' ? pt.T : pt.A, padTop, plotHeight);
+          if (!refStarted) {
+            ctx.moveTo(x, y);
+            refStarted = true;
+          } else {
+            ctx.lineTo(x, y);
+          }
+        }
+        ctx.strokeStyle = isDark ? 'rgba(56, 189, 248, 0.45)' : 'rgba(2, 132, 199, 0.45)';
+        ctx.setLineDash([5, 4]);
+        ctx.lineWidth = 1.5;
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      // Gradiente sutil abaixo/acima da curva
+      const curveGrad = ctx.createLinearGradient(0, padTop, 0, padTop + plotHeight);
+      if (state.yMode === 'T') {
+        curveGrad.addColorStop(0, 'rgba(16, 185, 129, 0.02)');
+        curveGrad.addColorStop(1, 'rgba(16, 185, 129, 0.16)');
+      } else {
+        curveGrad.addColorStop(0, 'rgba(6, 182, 212, 0.18)');
+        curveGrad.addColorStop(1, 'rgba(6, 182, 212, 0.02)');
+      }
+
+      ctx.beginPath();
+      let started = false;
+      let firstX = padLeft;
+      let lastX = padLeft + plotWidth;
+
+      for (let i = 0; i < state.spectrumData.length; i++) {
+        const pt = state.spectrumData[i];
+        if (pt.wn > state.wnMax + 5 || pt.wn < state.wnMin - 5) continue;
+        const x = wnToX(pt.wn, padLeft, plotWidth);
+        const y = valToY(state.yMode === 'T' ? pt.T : pt.A, padTop, plotHeight);
+        if (!started) {
+          ctx.moveTo(x, y);
+          firstX = x;
+          started = true;
+        } else {
+          ctx.lineTo(x, y);
+          lastX = x;
+        }
+      }
+
+      ctx.strokeStyle = isDark ? '#10b981' : '#059669';
+      ctx.lineWidth = 2;
+      ctx.lineJoin = 'round';
+      ctx.stroke();
+
+      if (started) {
+        ctx.lineTo(lastX, padTop + plotHeight);
+        ctx.lineTo(firstX, padTop + plotHeight);
+        ctx.closePath();
+        ctx.fillStyle = curveGrad;
+        ctx.fill();
+      }
+
+      // 6. Rótulos automáticos nos picos principais
+      if (document.getElementById('chk-peak-labels').checked) {
+        ctx.font = '600 10px "JetBrains Mono", monospace';
+        ctx.textAlign = 'center';
+
+        peaks.forEach((p, idx) => {
+          if (p.intensity < 0.24) return;
+          if (p.pos < state.wnMin + 15 || p.pos > state.wnMax - 15) return;
+
+          const dataIdx = 4000 - Math.round(p.pos);
+          const pt = state.spectrumData[dataIdx];
+          if (!pt) return;
+
+          const px = wnToX(p.pos, padLeft, plotWidth);
+          const py = valToY(state.yMode === 'T' ? pt.T : pt.A, padTop, plotHeight);
+
+          const isHighlighted = state.highlightedPeakIndex === idx;
+          ctx.fillStyle = isHighlighted
+            ? '#f59e0b'
+            : (isDark ? '#38bdf8' : '#0284c7');
+
+          ctx.beginPath();
+          ctx.arc(px, py, isHighlighted ? 4 : 2.5, 0, Math.PI * 2);
+          ctx.fill();
+
+          const labelY = state.yMode === 'T'
+            ? Math.min(padTop + plotHeight - 6, py + 14)
+            : Math.max(padTop + 12, py - 8);
+
+          ctx.fillText(`${p.pos}`, px, labelY);
+        });
+      }
+
+      // 7. Mira Interativa do Cursor (Crosshair)
+      if (state.hoverWn !== null && state.hoverWn >= state.wnMin && state.hoverWn <= state.wnMax) {
+        const roundedWn = Math.round(state.hoverWn);
+        const dataIdx = 4000 - roundedWn;
+        const pt = state.spectrumData[dataIdx];
+
+        if (pt) {
+          const cx = wnToX(roundedWn, padLeft, plotWidth);
+          const cy = valToY(state.yMode === 'T' ? pt.T : pt.A, padTop, plotHeight);
+
+          ctx.strokeStyle = isDark ? 'rgba(56, 189, 248, 0.5)' : 'rgba(2, 132, 199, 0.45)';
+          ctx.setLineDash([3, 3]);
+          ctx.lineWidth = 1;
+          ctx.beginPath();
+          ctx.moveTo(cx, padTop);
+          ctx.lineTo(cx, padTop + plotHeight);
+          ctx.stroke();
+          ctx.setLineDash([]);
+
+          ctx.fillStyle = '#06b6d4';
+          ctx.beginPath();
+          ctx.arc(cx, cy, 5, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.strokeStyle = isDark ? '#090d14' : '#ffffff';
+          ctx.lineWidth = 1.5;
+          ctx.stroke();
+        }
+      }
+
+      ctx.restore();
+
+      // 8. Moldura externa da área de plotagem
+      ctx.strokeStyle = isDark ? '#334155' : '#cbd5e1';
+      ctx.lineWidth = 1;
+      ctx.strokeRect(padLeft, padTop, plotWidth, plotHeight);
+
+      // 9. Legenda flutuante de sobreposição (quando ativa)
+      if (showCocaineOverlay) {
+        ctx.save();
+        const legX = padLeft + 12;
+        const legY = padTop + 12;
+        ctx.fillStyle = isDark ? 'rgba(15, 23, 42, 0.85)' : 'rgba(255, 255, 255, 0.9)';
+        ctx.strokeStyle = isDark ? '#334155' : '#cbd5e1';
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.roundRect(legX, legY, 222, 44, 8);
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.strokeStyle = isDark ? '#10b981' : '#059669';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(legX + 10, legY + 14);
+        ctx.lineTo(legX + 30, legY + 14);
+        ctx.stroke();
+        ctx.fillStyle = isDark ? '#e2e8f0' : '#1e293b';
+        ctx.font = '600 10px "Inter", sans-serif';
+        ctx.textAlign = 'left';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(`Mistura (${state.mixtureCocainePct}% Coc / ${100 - state.mixtureCocainePct}% Adul.)`, legX + 36, legY + 14);
+
+        ctx.strokeStyle = isDark ? 'rgba(56, 189, 248, 0.7)' : 'rgba(2, 132, 199, 0.7)';
+        ctx.setLineDash([4, 3]);
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.moveTo(legX + 10, legY + 30);
+        ctx.lineTo(legX + 30, legY + 30);
+        ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.fillStyle = isDark ? '#38bdf8' : '#0284c7';
+        ctx.fillText('Referência: Cocaína Pura (100%)', legX + 36, legY + 30);
+        ctx.restore();
+      }
+    }
+
+    // =========================================================================
+    // 5. INTERAÇÕES DE CURSOR, ZOOM E ARRASTE NO CANVAS
+    // =========================================================================
+    function handlePointerMove(clientX) {
+      const rect = canvas.getBoundingClientRect();
+      const x = clientX - rect.left;
+      const padLeft = 54;
+      const padRight = 22;
+      const plotWidth = rect.width - padLeft - padRight;
+
+      if (state.isDragging) {
+        const dx = x - state.dragStartX;
+        const span = state.dragStartWnMax - state.dragStartWnMin;
+        const dWn = (dx / plotWidth) * span;
+        let newMin = state.dragStartWnMin + dWn;
+        let newMax = state.dragStartWnMax + dWn;
+
+        if (newMin < 400) {
+          newMin = 400;
+          newMax = 400 + span;
+        }
+        if (newMax > 4000) {
+          newMax = 4000;
+          newMin = 4000 - span;
+        }
+        state.wnMin = newMin;
+        state.wnMax = newMax;
+        drawSpectrum();
+        return;
+      }
+
+      const wn = xToWn(x, padLeft, plotWidth);
+      if (wn < state.wnMin || wn > state.wnMax) {
+        state.hoverWn = null;
+        clearHoverReadout();
+        drawSpectrum();
+        return;
+      }
+
+      state.hoverWn = wn;
+      const roundedWn = Math.round(wn);
+      const dataIdx = 4000 - roundedWn;
+      const pt = state.spectrumData[dataIdx];
+
+      if (pt) {
+        document.getElementById('readout-wn').textContent = roundedWn;
+        document.getElementById('readout-y-val').textContent = state.yMode === 'T'
+          ? `${pt.T.toFixed(1)}%`
+          : pt.A.toFixed(3);
+      }
+
+      // Identifica a banda ativa mais próxima do cursor
+      const peaks = getActivePeaks();
+      let closestPeak = null;
+      let minDist = Infinity;
+
+      peaks.forEach(p => {
+        const tolerance = p.width > 100 ? 90 : 32;
+        const dist = Math.abs(p.pos - roundedWn);
+        if (dist <= tolerance && dist < minDist) {
+          minDist = dist;
+          closestPeak = p;
+        }
+      });
+
+      state.hoverPeak = closestPeak;
+      const bannerText = document.getElementById('hover-band-text');
+      const bannerTag = document.getElementById('hover-band-tag');
+
+      if (closestPeak) {
+        const sourceBadge = closestPeak.source
+          ? `<span class="font-mono text-[10px] px-1.5 py-0.5 rounded bg-cyan-500/15 text-cyan-600 dark:text-cyan-400 mr-1.5">[${closestPeak.source}]</span>`
+          : '';
+        bannerText.innerHTML = `${sourceBadge}<strong class="text-slate-900 dark:text-white">${closestPeak.group}</strong> — ${closestPeak.vibration}`;
+        bannerTag.textContent = `~${closestPeak.pos} cm⁻¹`;
+        bannerTag.classList.remove('hidden');
+      } else {
+        bannerText.textContent = `Região espectral em ${roundedWn} cm⁻¹ — Clique ou passe sobre um pico para vibrar em 3D.`;
+        bannerTag.classList.add('hidden');
+      }
+
+      update3DVibrationStatusCard();
+      drawSpectrum();
+    }
+
+    function clearHoverReadout() {
+      state.hoverPeak = null;
+      document.getElementById('readout-wn').textContent = '----';
+      document.getElementById('readout-y-val').textContent = '---.-';
+      document.getElementById('hover-band-text').textContent = 'Clique ou passe o cursor sobre uma banda para animar a vibração no modelo 3D.';
+      document.getElementById('hover-band-tag').classList.add('hidden');
+      update3DVibrationStatusCard();
+    }
+
+    canvas.addEventListener('mousemove', e => {
+      if (state.isDragging && Math.abs((e.clientX - canvas.getBoundingClientRect().left) - state.dragStartX) > 4) {
+        state.dragMoved = true;
+      }
+      handlePointerMove(e.clientX);
+    });
+    canvas.addEventListener('mouseleave', () => {
+      state.hoverWn = null;
+      state.hoverPeak = null;
+      state.isDragging = false;
+      clearHoverReadout();
+      drawSpectrum();
+    });
+
+    canvas.addEventListener('mousedown', e => {
+      state.isDragging = true;
+      state.dragMoved = false;
+      const rect = canvas.getBoundingClientRect();
+      state.dragStartX = e.clientX - rect.left;
+      state.dragStartWnMin = state.wnMin;
+      state.dragStartWnMax = state.wnMax;
+      canvas.style.cursor = 'grabbing';
+    });
+
+    window.addEventListener('mouseup', () => {
+      if (state.isDragging) {
+        const wasClick = !state.dragMoved;
+        state.isDragging = false;
+        canvas.style.cursor = 'crosshair';
+        if (wasClick && state.hoverPeak) {
+          const peaks = getActivePeaks();
+          const idx = peaks.findIndex(p => p.uid === state.hoverPeak.uid);
+          if (idx !== -1) {
+            state.highlightedPeakIndex = idx;
+            renderCorrelationTable();
+            update3DVibrationStatusCard();
+            drawSpectrum();
+          }
+        }
+      }
+    });
+
+    canvas.addEventListener('wheel', e => {
+      e.preventDefault();
+      const factor = e.deltaY < 0 ? 0.82 : 1.22;
+      const center = state.hoverWn || (state.wnMin + state.wnMax) / 2;
+      zoomSpectrum(factor, center);
+    }, { passive: false });
+
+    canvas.addEventListener('touchstart', e => {
+      if (e.touches.length === 1) {
+        const rect = canvas.getBoundingClientRect();
+        state.isDragging = true;
+        state.dragStartX = e.touches[0].clientX - rect.left;
+        state.dragStartWnMin = state.wnMin;
+        state.dragStartWnMax = state.wnMax;
+        handlePointerMove(e.touches[0].clientX);
+      }
+    }, { passive: true });
+
+    canvas.addEventListener('touchmove', e => {
+      if (e.touches.length === 1) {
+        handlePointerMove(e.touches[0].clientX);
+      }
+    }, { passive: true });
+
+    canvas.addEventListener('touchend', () => {
+      state.isDragging = false;
+    });
+
+    function zoomSpectrum(factor, centerWn = null) {
+      const currentSpan = state.wnMax - state.wnMin;
+      const newSpan = Math.min(3600, Math.max(150, currentSpan * factor));
+      const center = centerWn !== null ? centerWn : (state.wnMin + state.wnMax) / 2;
+      const ratio = (state.wnMax - center) / currentSpan;
+
+      let newMax = center + ratio * newSpan;
+      let newMin = newMax - newSpan;
+
+      if (newMin < 400) {
+        newMin = 400;
+        newMax = 400 + newSpan;
+      }
+      if (newMax > 4000) {
+        newMax = 4000;
+        newMin = 4000 - newSpan;
+      }
+
+      state.wnMin = newMin;
+      state.wnMax = newMax;
+      drawSpectrum();
+    }
+
+    function resetZoom() {
+      state.wnMin = 400;
+      state.wnMax = 4000;
+      state.highlightedPeakIndex = null;
+      drawSpectrum();
+      renderCorrelationTable();
+    }
+
+    // =========================================================================
+    // 6. ATUALIZAÇÃO DA INTERFACE (BIBLIOTECA, CONSTRUTOR E TABELA)
+    // =========================================================================
+    function setCategoryFilter(cat) {
+      state.categoryFilter = cat;
+      const btnAll = document.getElementById('cat-all');
+      const btnFor = document.getElementById('cat-forensic');
+      const btnOrg = document.getElementById('cat-organic');
+
+      const baseClass = 'flex-1 py-1.5 px-2 rounded-lg transition-all';
+      btnAll.className = `${baseClass} ${cat === 'all' ? 'bg-white dark:bg-slate-800 text-slate-900 dark:text-white shadow-sm' : 'text-slate-600 dark:text-slate-400 hover:bg-white/50 dark:hover:bg-slate-800/50'}`;
+      btnFor.className = `${baseClass} ${cat === 'forensic' ? 'bg-amber-500/20 text-amber-600 dark:text-amber-400 border border-amber-500/30 shadow-sm' : 'text-amber-600/80 dark:text-amber-400/80 hover:bg-white/50 dark:hover:bg-slate-800/50'}`;
+      btnOrg.className = `${baseClass} ${cat === 'organic' ? 'bg-white dark:bg-slate-800 text-slate-900 dark:text-white shadow-sm' : 'text-slate-600 dark:text-slate-400 hover:bg-white/50 dark:hover:bg-slate-800/50'}`;
+
+      renderCompoundList();
+    }
+
+    function renderCompoundList() {
+      const container = document.getElementById('compound-list');
+      const filtered = COMPOUNDS.filter(c => state.categoryFilter === 'all' || c.category === state.categoryFilter);
+
+      container.innerHTML = filtered.map(comp => {
+        const isSelected = comp.id === state.selectedCompoundId;
+        const isForensic = comp.category === 'forensic';
+        return `
+          <button onclick="selectCompound('${comp.id}')"
+            class="text-left p-2.5 rounded-xl border transition-all flex flex-col justify-between ${
+              isSelected
+                ? (isForensic
+                    ? 'bg-amber-500/15 border-amber-500 text-slate-900 dark:text-white shadow-sm'
+                    : 'bg-emerald-500/10 border-emerald-500 text-slate-900 dark:text-white shadow-sm')
+                : 'bg-slate-50/70 dark:bg-slate-900/60 border-slate-200 dark:border-slate-800 hover:border-slate-300 dark:hover:border-slate-700 text-slate-700 dark:text-slate-300'
+            }">
+            <div class="flex items-center justify-between w-full gap-1">
+              <span class="font-semibold text-xs truncate">${comp.name}</span>
+              <span class="font-mono text-[10px] px-1.5 py-0.5 rounded ${
+                isForensic
+                  ? 'bg-amber-500/15 text-amber-600 dark:text-amber-400'
+                  : 'bg-slate-200/70 dark:bg-slate-800 text-slate-600 dark:text-slate-400'
+              }">${comp.isMixture ? 'MISTURA' : comp.formula}</span>
+            </div>
+            <span class="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5 truncate">${comp.chemicalClass}</span>
+          </button>
+        `;
+      }).join('');
+    }
+
+    function selectCompound(id) {
+      state.selectedCompoundId = id;
+      state.highlightedPeakIndex = null;
+      state.hoverPeak = null;
+      state.mol3dViewFilter = 'both';
+      const comp = COMPOUNDS.find(c => c.id === id);
+      if (!comp) return;
+
+      document.getElementById('compound-formula-badge').textContent = comp.isMixture
+        ? `C₁₇H₂₁NO₄ + ${comp.adulterantFormula}`
+        : comp.formula;
+      document.getElementById('info-name').textContent = comp.name;
+      document.getElementById('info-class').textContent = comp.chemicalClass;
+      document.getElementById('info-mw').textContent = comp.mw;
+      document.getElementById('info-desc').textContent = comp.description;
+
+      const mixBox = document.getElementById('mixture-controls-box');
+      const molMixTabs = document.getElementById('mol3d-mixture-tabs');
+      if (comp.isMixture) {
+        mixBox.classList.remove('hidden');
+        molMixTabs.classList.remove('hidden');
+        document.getElementById('mol3d-view-adulterant').textContent = comp.adulterantName;
+        setMol3DViewFilter('both', false);
+        document.getElementById('mixture-ratio-badge').textContent =
+          `${state.mixtureCocainePct}% Cocaína / ${100 - state.mixtureCocainePct}% ${comp.adulterantName}`;
+        document.getElementById('chart-title').textContent =
+          `Espectro FTIR: ${comp.name} (${state.mixtureCocainePct}/${100 - state.mixtureCocainePct}%)`;
+      } else {
+        mixBox.classList.add('hidden');
+        molMixTabs.classList.add('hidden');
+        document.getElementById('chart-title').textContent = `Espectro FTIR: ${comp.name} (${comp.formula})`;
+      }
+
+      renderCompoundList();
+      refreshAll();
+    }
+
+    function updateMixtureRatio() {
+      state.mixtureCocainePct = Number(document.getElementById('slider-mixture-ratio').value);
+      const comp = COMPOUNDS.find(c => c.id === state.selectedCompoundId);
+      if (comp && comp.isMixture) {
+        document.getElementById('mixture-ratio-badge').textContent =
+          `${state.mixtureCocainePct}% Cocaína / ${100 - state.mixtureCocainePct}% ${comp.adulterantName}`;
+        document.getElementById('chart-title').textContent =
+          `Espectro FTIR: ${comp.name} (${state.mixtureCocainePct}/${100 - state.mixtureCocainePct}%)`;
+      }
+      refreshAll();
+    }
+
+    function renderFunctionalGroups() {
+      const container = document.getElementById('functional-groups-grid');
+      container.innerHTML = FUNCTIONAL_GROUP_PRESETS.map(fg => {
+        const active = state.activeFGIds.has(fg.id);
+        return `
+          <button onclick="toggleFunctionalGroup('${fg.id}')"
+            class="text-left p-2 rounded-xl border transition-all ${
+              active
+                ? 'bg-emerald-500/15 border-emerald-500 text-slate-900 dark:text-white'
+                : 'bg-slate-50 dark:bg-slate-900/70 border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-400 hover:border-slate-300 dark:hover:border-slate-700'
+            }">
+            <div class="flex items-center justify-between">
+              <span class="text-xs font-semibold">${fg.name}</span>
+              <span class="w-2 h-2 rounded-full ${active ? 'bg-emerald-500' : 'bg-slate-300 dark:bg-slate-700'}"></span>
+            </div>
+            <span class="block font-mono text-[10px] text-slate-500 dark:text-slate-400 mt-0.5">${fg.hint}</span>
+          </button>
+        `;
+      }).join('');
+    }
+
+    function toggleFunctionalGroup(fgId) {
+      if (state.activeFGIds.has(fgId)) {
+        state.activeFGIds.delete(fgId);
+      } else {
+        state.activeFGIds.add(fgId);
+      }
+      state.highlightedPeakIndex = null;
+      renderFunctionalGroups();
+      refreshAll();
+    }
+
+    function addCustomPeak(e) {
+      e.preventDefault();
+      const pos = Number(document.getElementById('custom-pos').value);
+      const intPct = Number(document.getElementById('custom-int').value);
+      const width = Number(document.getElementById('custom-width').value);
+      const label = document.getElementById('custom-label').value.trim();
+
+      if (pos < 400 || pos > 4000) {
+        showToast('O número de onda deve estar entre 400 e 4000 cm⁻¹.', 'error');
+        return;
+      }
+
+      state.customPeaks.push({
+        pos,
+        intensity: intPct / 100,
+        width,
+        shape: width > 80 ? 'gauss' : 'lorentz',
+        source: 'Manual',
+        group: 'Banda Customizada',
+        vibration: label || `Pico em ${pos} cm⁻¹`,
+        profileText: `${intPct}% abs, largura ${width} cm⁻¹`
+      });
+
+      document.getElementById('custom-label').value = '';
+      showToast(`Banda adicionada em ${pos} cm⁻¹`);
+      refreshAll();
+    }
+
+    function removeCustomPeak(idx) {
+      state.customPeaks.splice(idx, 1);
+      state.highlightedPeakIndex = null;
+      refreshAll();
+    }
+
+    function clearBuilder() {
+      state.activeFGIds.clear();
+      state.customPeaks = [];
+      state.highlightedPeakIndex = null;
+      renderFunctionalGroups();
+      refreshAll();
+      showToast('Mistura limpa. Ative grupos funcionais ou adicione picos.');
+    }
+
+    function cloneCompoundToBuilder() {
+      const comp = COMPOUNDS.find(c => c.id === state.selectedCompoundId);
+      if (!comp) return;
+      state.activeFGIds.clear();
+      const activeList = getActivePeaks();
+      state.customPeaks = activeList.map(p => ({ ...p }));
+      switchMode('builder');
+      showToast(`Bandas de "${comp.name}" importadas para edição no Construtor!`);
+    }
+
+    function switchMode(newMode) {
+      state.mode = newMode;
+      state.highlightedPeakIndex = null;
+
+      const tabLib = document.getElementById('tab-library');
+      const tabBld = document.getElementById('tab-builder');
+      const panelLib = document.getElementById('panel-library');
+      const panelBld = document.getElementById('panel-builder');
+
+      if (newMode === 'library') {
+        tabLib.className = 'py-2 px-3 rounded-lg text-xs font-semibold bg-white dark:bg-slate-800 text-emerald-600 dark:text-emerald-400 shadow-sm transition-all';
+        tabBld.className = 'py-2 px-3 rounded-lg text-xs font-semibold text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white transition-all';
+        panelLib.classList.remove('hidden');
+        panelBld.classList.add('hidden');
+        const comp = COMPOUNDS.find(c => c.id === state.selectedCompoundId);
+        document.getElementById('chart-title').textContent = comp.isMixture
+          ? `Espectro FTIR: ${comp.name} (${state.mixtureCocainePct}/${100 - state.mixtureCocainePct}%)`
+          : `Espectro FTIR: ${comp.name} (${comp.formula})`;
+      } else {
+        tabBld.className = 'py-2 px-3 rounded-lg text-xs font-semibold bg-white dark:bg-slate-800 text-emerald-600 dark:text-emerald-400 shadow-sm transition-all';
+        tabLib.className = 'py-2 px-3 rounded-lg text-xs font-semibold text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white transition-all';
+        panelBld.classList.remove('hidden');
+        panelLib.classList.add('hidden');
+        document.getElementById('chart-title').textContent = 'Espectro FTIR: Mistura / Construtor Sintético';
+        renderFunctionalGroups();
+      }
+
+      refreshAll();
+    }
+
+    function getSourceBadgeHtml(source) {
+      if (!source) return '';
+      if (source === 'Cocaína') {
+        return `<span class="inline-block font-mono text-[10px] font-semibold px-2 py-0.5 rounded-md bg-sky-500/15 text-sky-600 dark:text-sky-400 border border-sky-500/25">Cocaína</span>`;
+      }
+      if (source === 'Cafeína' || source === 'Procaína' || source === 'Lidocaína') {
+        return `<span class="inline-block font-mono text-[10px] font-semibold px-2 py-0.5 rounded-md bg-amber-500/15 text-amber-600 dark:text-amber-400 border border-amber-500/25">${source}</span>`;
+      }
+      return `<span class="inline-block font-mono text-[10px] font-medium px-2 py-0.5 rounded-md bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20">${source}</span>`;
+    }
+
+    function renderCorrelationTable() {
+      const peaks = getActivePeaks();
+      const tbody = document.getElementById('peaks-table-body');
+      document.getElementById('active-peaks-count').textContent = `${peaks.length} ${peaks.length === 1 ? 'banda ativa' : 'bandas ativas'}`;
+
+      if (peaks.length === 0) {
+        tbody.innerHTML = `
+          <tr>
+            <td colspan="6" class="py-6 text-center text-slate-400">
+              Nenhuma banda de absorção ativa. Linha de base em ~100% de Transmitância.
+            </td>
+          </tr>
+        `;
+        return;
+      }
+
+      tbody.innerHTML = peaks.map((p, idx) => {
+        const isHighlighted = state.highlightedPeakIndex === idx;
+        return `
+          <tr onclick="focusPeak(${idx})"
+            class="cursor-pointer transition-colors ${
+              isHighlighted
+                ? 'bg-amber-500/15 text-slate-900 dark:text-white'
+                : 'hover:bg-slate-50 dark:hover:bg-slate-800/60 text-slate-700 dark:text-slate-300'
+            }">
+            <td class="py-2.5 px-3 font-mono font-semibold text-cyan-600 dark:text-cyan-400 whitespace-nowrap">
+              ~${p.pos} cm⁻¹
+            </td>
+            <td class="py-2.5 px-3 whitespace-nowrap">
+              ${getSourceBadgeHtml(p.source)}
+            </td>
+            <td class="py-2.5 px-3 font-medium">
+              ${p.group}
+            </td>
+            <td class="py-2.5 px-3 text-slate-600 dark:text-slate-400">
+              ${p.vibration}
+            </td>
+            <td class="py-2.5 px-3">
+              <span class="inline-block px-2 py-0.5 rounded-md text-[11px] bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300">
+                ${p.profileText}
+              </span>
+            </td>
+            <td class="py-2.5 px-3 text-right">
+              ${
+                p.removable
+                  ? `<button onclick="event.stopPropagation(); removeCustomPeak(${p.customIdx})" class="text-rose-500 hover:text-rose-400 font-medium px-2 py-0.5 rounded hover:bg-rose-500/10">Remover</button>`
+                  : `<span class="text-[11px] text-emerald-500 font-medium">Destacar</span>`
+              }
+            </td>
+          </tr>
+        `;
+      }).join('');
+    }
+
+    function focusPeak(idx) {
+      const peaks = getActivePeaks();
+      const p = peaks[idx];
+      if (!p) return;
+
+      state.highlightedPeakIndex = idx;
+      if (p.pos < state.wnMin + 40 || p.pos > state.wnMax - 40) {
+        const halfSpan = Math.max(250, (state.wnMax - state.wnMin) / 2);
+        state.wnMin = Math.max(400, p.pos - halfSpan);
+        state.wnMax = Math.min(4000, state.wnMin + halfSpan * 2);
+      }
+
+      renderCorrelationTable();
+      drawSpectrum();
+    }
+
+    // =========================================================================
+    // 7. CONTROLES INSTRUMENTAIS, EXPORTAÇÃO E UTILITÁRIOS
+    // =========================================================================
+    function setYMode(mode) {
+      state.yMode = mode;
+      const btnT = document.getElementById('btn-mode-t');
+      const btnA = document.getElementById('btn-mode-a');
+      const readoutLabel = document.getElementById('readout-y-label');
+
+      if (mode === 'T') {
+        btnT.className = 'px-3 py-1.5 rounded-lg bg-white dark:bg-slate-700 text-emerald-600 dark:text-emerald-400 shadow-sm transition-all';
+        btnA.className = 'px-3 py-1.5 rounded-lg text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white transition-all';
+        readoutLabel.textContent = '%T:';
+      } else {
+        btnA.className = 'px-3 py-1.5 rounded-lg bg-white dark:bg-slate-700 text-cyan-600 dark:text-cyan-400 shadow-sm transition-all';
+        btnT.className = 'px-3 py-1.5 rounded-lg text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white transition-all';
+        readoutLabel.textContent = 'A:';
+      }
+      drawSpectrum();
+    }
+
+    function updateInstrumentParams() {
+      state.noiseLevel = Number(document.getElementById('slider-noise').value);
+      state.resolution = Number(document.getElementById('slider-resolution').value);
+      state.baselineDrift = Number(document.getElementById('slider-baseline').value);
+
+      document.getElementById('val-noise').textContent = `${state.noiseLevel.toFixed(1)}%`;
+      document.getElementById('val-resolution').textContent = `${state.resolution} cm⁻¹`;
+      document.getElementById('val-baseline').textContent = `${state.baselineDrift.toFixed(1)}%`;
+
+      computeSpectrum();
+      drawSpectrum();
+    }
+
+    function resetInstrumentParams() {
+      document.getElementById('slider-noise').value = 0.4;
+      document.getElementById('slider-resolution').value = 4;
+      document.getElementById('slider-baseline').value = 1.5;
+      updateInstrumentParams();
+      showToast('Parâmetros instrumentais restaurados ao padrão.');
+    }
+
+    function toggleTheme() {
+      document.documentElement.classList.toggle('dark');
+      drawSpectrum();
+    }
+
+    function exportPNG() {
+      const link = document.createElement('a');
+      const filename = state.mode === 'library'
+        ? `espectro_ftir_${state.selectedCompoundId}.png`
+        : 'espectro_ftir_mistura.png';
+      link.download = filename;
+      link.href = canvas.toDataURL('image/png');
+      link.click();
+      showToast(`Imagem "${filename}" exportada!`);
+    }
+
+    function exportCSV() {
+      let csv = 'Numero_de_Onda_cm-1,Transmitancia_pct,Absorbancia\n';
+      for (let i = 0; i < state.spectrumData.length; i++) {
+        const row = state.spectrumData[i];
+        csv += `${row.wn},${row.T.toFixed(4)},${row.A.toFixed(5)}\n`;
+      }
+      const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      const filename = state.mode === 'library'
+        ? `dados_ftir_${state.selectedCompoundId}.csv`
+        : 'dados_ftir_mistura.csv';
+      link.href = url;
+      link.download = filename;
+      link.click();
+      URL.revokeObjectURL(url);
+      showToast(`Dados espectrais "${filename}" exportados!`);
+    }
+
+    function showToast(message, type = 'success') {
+      const container = document.getElementById('toast-container');
+      const toast = document.createElement('div');
+      const borderClass = type === 'error' ? 'border-rose-500/40 text-rose-400' : 'border-emerald-500/40 text-emerald-400';
+      toast.className = `pointer-events-auto px-4 py-2.5 rounded-xl bg-slate-900/95 border ${borderClass} text-xs font-medium shadow-xl backdrop-blur-md transition-all duration-300`;
+      toast.textContent = message;
+      container.appendChild(toast);
+      setTimeout(() => {
+        toast.style.opacity = '0';
+        toast.style.transform = 'translateY(8px)';
+        setTimeout(() => toast.remove(), 300);
+      }, 2800);
+    }
+
+    function refreshAll() {
+      computeSpectrum();
+      renderCorrelationTable();
+      update3DVibrationStatusCard();
+      drawSpectrum();
+    }
+
+    // =========================================================================
+    // 7. MOTOR 3D MOLECULAR E SIMULAÇÃO DE MODOS VIBRACIONAIS (THREE.JS)
+    // =========================================================================
+    const CPK_COLORS = {
+      C: 0x334155,
+      H: 0xf1f5f9,
+      O: 0xef4444,
+      N: 0x3b82f6
+    };
+
+    const CPK_RADII = {
+      C: 0.34,
+      H: 0.21,
+      O: 0.32,
+      N: 0.33
+    };
+
+    // Construtor auxiliar de geometria molecular 3D precisa
+    function buildMoleculeData(id) {
+      // Auxiliar para gerar anel benzênico planar regular no plano XY
+      function makeBenzeneRing(cx, cy, cz, radius = 1.38, rotDeg = 0) {
+        const rad = (rotDeg * Math.PI) / 180;
+        const pts = [];
+        for (let i = 0; i < 6; i++) {
+          const ang = rad + (i * Math.PI) / 3;
+          pts.push([
+            cx + radius * Math.cos(ang),
+            cy + radius * Math.sin(ang),
+            cz
+          ]);
+        }
+        return pts;
+      }
+
+      if (id === 'ethanol') {
+        const atoms = [
+          { el: 'C', pos: [-1.15, -0.25, 0.0] },  // 0: C1
+          { el: 'C', pos: [0.25, 0.35, 0.0] },    // 1: C2
+          { el: 'O', pos: [1.25, -0.55, 0.0] },   // 2: O
+          { el: 'H', pos: [2.10, -0.15, 0.0] },   // 3: H(O)
+          { el: 'H', pos: [-1.85, 0.55, 0.35] },  // 4: H(C1)
+          { el: 'H', pos: [-1.25, -1.05, 0.75] }, // 5: H(C1)
+          { el: 'H', pos: [-1.45, -0.60, -0.95] },// 6: H(C1)
+          { el: 'H', pos: [0.35, 1.15, 0.75] },   // 7: H(C2)
+          { el: 'H', pos: [0.45, 0.80, -0.92] }   // 8: H(C2)
+        ];
+        const bonds = [
+          [0, 1, 1], [1, 2, 1], [2, 3, 1],
+          [0, 4, 1], [0, 5, 1], [0, 6, 1], [1, 7, 1], [1, 8, 1]
+        ];
+        const vibMap = {
+          oh_stretch: { mode: 'stretch', pairs: [[2, 3]], bonds: [2], label: 'Estiramento O–H (Ligação de Hidrogênio)' },
+          ch_stretch: { mode: 'asym_stretch', pairs: [[0, 4], [0, 5], [1, 7], [1, 8]], bonds: [3, 4, 6, 7], label: 'Estiramento Assimétrico C–H (sp³)' },
+          ch_bend:    { mode: 'bend_in_plane', pairs: [[0, 4], [0, 5], [1, 7], [1, 8]], bonds: [3, 4, 6, 7], label: 'Deformação Angular CH₂ / CH₃ (Tesoura)' },
+          co_stretch: { mode: 'stretch', pairs: [[1, 2]], bonds: [1], label: 'Estiramento C–O de Álcool Primário' },
+          cc_stretch: { mode: 'stretch', pairs: [[0, 1]], bonds: [0], label: 'Estiramento do Esqueleto C–C' }
+        };
+        return { atoms, bonds, vibMap };
+      }
+
+      if (id === 'acetone') {
+        const atoms = [
+          { el: 'C', pos: [0.0, 0.10, 0.0] },     // 0: C=O
+          { el: 'O', pos: [0.0, 1.35, 0.0] },     // 1: O
+          { el: 'C', pos: [-1.28, -0.68, 0.0] },  // 2: C1
+          { el: 'C', pos: [1.28, -0.68, 0.0] },   // 3: C3
+          { el: 'H', pos: [-2.12, -0.05, 0.25] }, // 4
+          { el: 'H', pos: [-1.35, -1.45, 0.75] }, // 5
+          { el: 'H', pos: [-1.35, -1.15, -0.95] },// 6
+          { el: 'H', pos: [2.12, -0.05, -0.25] }, // 7
+          { el: 'H', pos: [1.35, -1.45, -0.75] }, // 8
+          { el: 'H', pos: [1.35, -1.15, 0.95] }   // 9
+        ];
+        const bonds = [
+          [0, 1, 2], [0, 2, 1], [0, 3, 1],
+          [2, 4, 1], [2, 5, 1], [2, 6, 1], [3, 7, 1], [3, 8, 1], [3, 9, 1]
+        ];
+        const vibMap = {
+          co_stretch: { mode: 'stretch', pairs: [[0, 1]], bonds: [0], label: 'Estiramento Carbonila ν(C=O)' },
+          ch_stretch: { mode: 'asym_stretch', pairs: [[2, 4], [2, 5], [3, 7], [3, 8]], bonds: [3, 4, 6, 7], label: 'Estiramento C–H das Metilas' },
+          ch_bend:    { mode: 'bend_in_plane', pairs: [[2, 4], [2, 5], [3, 7], [3, 8]], bonds: [3, 4, 6, 7], label: 'Deformação Angular α-CH₃' },
+          cc_skel:    { mode: 'asym_stretch', pairs: [[0, 2], [0, 3]], bonds: [1, 2], label: 'Estiramento Assimétrico C–C(=O)–C' },
+          co_bend:    { mode: 'bend_in_plane', pairs: [[0, 1]], bonds: [0], label: 'Deformação no Plano C–C=O' }
+        };
+        return { atoms, bonds, vibMap };
+      }
+
+      if (id === 'acetic_acid') {
+        const atoms = [
+          { el: 'C', pos: [-1.25, -0.20, 0.0] },  // 0: CH3
+          { el: 'C', pos: [0.15, 0.25, 0.0] },    // 1: C=O
+          { el: 'O', pos: [0.45, 1.48, 0.0] },    // 2: =O
+          { el: 'O', pos: [1.15, -0.65, 0.0] },   // 3: -OH
+          { el: 'H', pos: [2.04, -0.20, 0.0] },   // 4: H(O)
+          { el: 'H', pos: [-1.95, 0.62, 0.20] },  // 5
+          { el: 'H', pos: [-1.45, -0.95, 0.78] }, // 6
+          { el: 'H', pos: [-1.45, -0.65, -0.92] } // 7
+        ];
+        const bonds = [
+          [0, 1, 1], [1, 2, 2], [1, 3, 1], [3, 4, 1],
+          [0, 5, 1], [0, 6, 1], [0, 7, 1]
+        ];
+        const vibMap = {
+          oh_stretch: { mode: 'stretch', pairs: [[3, 4]], bonds: [3], label: 'Estiramento O–H de Dímero Carboxílico' },
+          co_double:  { mode: 'stretch', pairs: [[1, 2]], bonds: [1], label: 'Estiramento Carbonila ν(C=O)' },
+          co_single:  { mode: 'stretch', pairs: [[1, 3]], bonds: [2], label: 'Estiramento C–O Ácido' },
+          oh_bend:    { mode: 'bend_in_plane', pairs: [[3, 4]], bonds: [3], label: 'Deformação no Plano C–O–H' },
+          oh_oop:     { mode: 'bend_oop', pairs: [[3, 4]], bonds: [3], label: 'Deformação Fora do Plano O–H···O' },
+          ch_stretch: { mode: 'asym_stretch', pairs: [[0, 5], [0, 6]], bonds: [4, 5], label: 'Estiramento C–H (CH₃)' }
+        };
+        return { atoms, bonds, vibMap };
+      }
+
+      if (id === 'toluene') {
+        const ring = makeBenzeneRing(0, -0.35, 0, 1.38, 90);
+        const atoms = ring.map(p => ({ el: 'C', pos: p })); // 0..5 (0 is top)
+        atoms.push({ el: 'C', pos: [0, 2.50, 0] }); // 6: methyl C
+        // 5 aromatic Hs on 1..5
+        const hBonds = [];
+        for (let i = 1; i <= 5; i++) {
+          const [cx, cy, cz] = atoms[i].pos;
+          const dx = cx;
+          const dy = cy + 0.35;
+          const len = Math.hypot(dx, dy);
+          const hIdx = atoms.length;
+          atoms.push({ el: 'H', pos: [cx + (dx / len) * 1.05, cy + (dy / len) * 1.05, cz] });
+          hBonds.push([i, hIdx, 1]);
+        }
+        // 3 methyl Hs on 6
+        atoms.push({ el: 'H', pos: [-0.95, 2.95, 0.25] }); // 12
+        atoms.push({ el: 'H', pos: [0.85, 2.95, 0.45] });  // 13
+        atoms.push({ el: 'H', pos: [0.10, 2.85, -0.95] }); // 14
+
+        const bonds = [
+          [0, 1, 2], [1, 2, 1], [2, 3, 2], [3, 4, 1], [4, 5, 2], [5, 0, 1],
+          [0, 6, 1], ...hBonds, [6, 12, 1], [6, 13, 1], [6, 14, 1]
+        ];
+        const vibMap = {
+          ch_arom:   { mode: 'stretch', pairs: [[1, 7], [2, 8], [3, 9], [4, 10], [5, 11]], bonds: [7, 8, 9, 10, 11], label: 'Estiramento =C–H Aromático (sp²)' },
+          ch_methyl: { mode: 'asym_stretch', pairs: [[6, 12], [6, 13], [6, 14]], bonds: [12, 13, 14], label: 'Estiramento C–H da Metila (sp³)' },
+          ring_cc:   { mode: 'ring_stretch', pairs: [[0, 1], [2, 3], [4, 5]], bonds: [0, 1, 2, 3, 4, 5], label: 'Estiramento C=C do Anel Benzênico' },
+          ch_bend:   { mode: 'bend_in_plane', pairs: [[6, 12], [6, 13]], bonds: [12, 13], label: 'Deformação Angular –CH₃' },
+          ring_oop:  { mode: 'bend_oop', pairs: [[1, 7], [2, 8], [3, 9], [4, 10], [5, 11]], bonds: [7, 8, 9, 10, 11], label: 'Deformação Fora do Plano (Anel Monossubstituído)' }
+        };
+        return { atoms, bonds, vibMap };
+      }
+
+      if (id === 'hexane') {
+        const atoms = [];
+        const bonds = [];
+        for (let i = 0; i < 6; i++) {
+          const x = -2.9 + i * 1.16;
+          const y = (i % 2 === 0 ? -0.38 : 0.38);
+          atoms.push({ el: 'C', pos: [x, y, 0] });
+          if (i > 0) bonds.push([i - 1, i, 1]);
+        }
+        // Add Hs
+        const chPairs = [];
+        const chBonds = [];
+        for (let i = 0; i < 6; i++) {
+          const [cx, cy] = atoms[i].pos;
+          const dir = (i % 2 === 0 ? -1 : 1);
+          const h1 = atoms.length;
+          atoms.push({ el: 'H', pos: [cx, cy + dir * 0.78, 0.72] });
+          const b1 = bonds.length;
+          bonds.push([i, h1, 1]);
+          chPairs.push([i, h1]);
+          chBonds.push(b1);
+
+          const h2 = atoms.length;
+          atoms.push({ el: 'H', pos: [cx, cy + dir * 0.78, -0.72] });
+          const b2 = bonds.length;
+          bonds.push([i, h2, 1]);
+          chPairs.push([i, h2]);
+          chBonds.push(b2);
+        }
+        const hLeft = atoms.length;
+        atoms.push({ el: 'H', pos: [-3.85, -0.05, 0] });
+        bonds.push([0, hLeft, 1]);
+        const hRight = atoms.length;
+        atoms.push({ el: 'H', pos: [3.85, 0.05, 0] });
+        bonds.push([5, hRight, 1]);
+
+        const vibMap = {
+          ch_methyl: { mode: 'asym_stretch', pairs: [[0, hLeft], [5, hRight], chPairs[0], chPairs[10]], bonds: [17, 18, chBonds[0], chBonds[10]], label: 'Estiramento C–H Terminal (–CH₃)' },
+          ch_methy:  { mode: 'asym_stretch', pairs: chPairs.slice(2, 10), bonds: chBonds.slice(2, 10), label: 'Estiramento Assimétrico –CH₂–' },
+          ch_bend:   { mode: 'bend_in_plane', pairs: chPairs.slice(2, 10), bonds: chBonds.slice(2, 10), label: 'Deformação Angular (Tesoura CH₂)' },
+          ch_rock:   { mode: 'bend_oop', pairs: chPairs.slice(2, 10), bonds: chBonds.slice(2, 10), label: 'Balanço (Rocking) da Cadeia –(CH₂)₄–' }
+        };
+        return { atoms, bonds, vibMap };
+      }
+
+      if (id === 'hexene') {
+        const atoms = [
+          { el: 'C', pos: [-2.85, -0.35, 0] }, // 0: =CH2
+          { el: 'C', pos: [-1.65, 0.35, 0] },  // 1: =CH-
+          { el: 'C', pos: [-0.45, -0.38, 0] }, // 2: CH2
+          { el: 'C', pos: [0.75, 0.38, 0] },   // 3: CH2
+          { el: 'C', pos: [1.95, -0.38, 0] },  // 4: CH2
+          { el: 'C', pos: [3.15, 0.38, 0] },   // 5: CH3
+          { el: 'H', pos: [-3.78, 0.18, 0] },  // 6: vinyl H
+          { el: 'H', pos: [-2.88, -1.42, 0] }, // 7: vinyl H
+          { el: 'H', pos: [-1.65, 1.42, 0] }   // 8: vinyl H
+        ];
+        const bonds = [
+          [0, 1, 2], [1, 2, 1], [2, 3, 1], [3, 4, 1], [4, 5, 1],
+          [0, 6, 1], [0, 7, 1], [1, 8, 1]
+        ];
+        const aliphPairs = [];
+        const aliphBonds = [];
+        for (let i = 2; i <= 5; i++) {
+          const [cx, cy] = atoms[i].pos;
+          const dir = (i % 2 === 0 ? -1 : 1);
+          const ha = atoms.length;
+          atoms.push({ el: 'H', pos: [cx, cy + dir * 0.75, 0.72] });
+          aliphBonds.push(bonds.length);
+          bonds.push([i, ha, 1]);
+          aliphPairs.push([i, ha]);
+
+          const hb = atoms.length;
+          atoms.push({ el: 'H', pos: [cx, cy + dir * 0.75, -0.72] });
+          aliphBonds.push(bonds.length);
+          bonds.push([i, hb, 1]);
+          aliphPairs.push([i, hb]);
+        }
+        const vibMap = {
+          ch_vinyl:  { mode: 'stretch', pairs: [[0, 6], [0, 7], [1, 8]], bonds: [5, 6, 7], label: 'Estiramento Vinílico =C–H (>3000 cm⁻¹)' },
+          cc_double: { mode: 'stretch', pairs: [[0, 1]], bonds: [0], label: 'Estiramento da Dupla Ligação ν(C=C)' },
+          vinyl_oop: { mode: 'bend_oop', pairs: [[0, 6], [0, 7], [1, 8]], bonds: [5, 6, 7], label: 'Deformação Fora do Plano R–CH=CH₂' },
+          ch_aliph:  { mode: 'asym_stretch', pairs: aliphPairs, bonds: aliphBonds, label: 'Estiramento C–H Alifático (sp³)' },
+          ch_bend:   { mode: 'bend_in_plane', pairs: aliphPairs, bonds: aliphBonds, label: 'Deformação Angular CH₂' }
+        };
+        return { atoms, bonds, vibMap };
+      }
+
+      if (id === 'aniline') {
+        const ring = makeBenzeneRing(0, -0.40, 0, 1.38, 90);
+        const atoms = ring.map(p => ({ el: 'C', pos: p })); // 0..5
+        atoms.push({ el: 'N', pos: [0, 2.38, 0] });          // 6: N
+        atoms.push({ el: 'H', pos: [-0.84, 2.92, 0.25] });   // 7: H(N)
+        atoms.push({ el: 'H', pos: [0.84, 2.92, 0.25] });    // 8: H(N)
+        const hBonds = [];
+        for (let i = 1; i <= 5; i++) {
+          const [cx, cy, cz] = atoms[i].pos;
+          const dx = cx;
+          const dy = cy + 0.40;
+          const len = Math.hypot(dx, dy);
+          const hIdx = atoms.length;
+          atoms.push({ el: 'H', pos: [cx + (dx / len) * 1.05, cy + (dy / len) * 1.05, cz] });
+          hBonds.push([i, hIdx, 1]);
+        }
+        const bonds = [
+          [0, 1, 2], [1, 2, 1], [2, 3, 2], [3, 4, 1], [4, 5, 2], [5, 0, 1],
+          [0, 6, 1], [6, 7, 1], [6, 8, 1], ...hBonds
+        ];
+        const vibMap = {
+          nh2_asym: { mode: 'asym_stretch', pairs: [[6, 7], [6, 8]], bonds: [7, 8], label: 'Estiramento Assimétrico –NH₂ (Amina 1ª)' },
+          nh2_sym:  { mode: 'sym_stretch', pairs: [[6, 7], [6, 8]], bonds: [7, 8], label: 'Estiramento Simétrico –NH₂ (Amina 1ª)' },
+          nh2_bend: { mode: 'bend_in_plane', pairs: [[6, 7], [6, 8]], bonds: [7, 8], label: 'Deformação Angular no Plano –NH₂ (Tesoura)' },
+          cn_aryl:  { mode: 'stretch', pairs: [[0, 6]], bonds: [6], label: 'Estiramento C(aril)–N' },
+          ch_arom:  { mode: 'stretch', pairs: [[1, 9], [2, 10], [3, 11], [4, 12], [5, 13]], bonds: [9, 10, 11, 12, 13], label: 'Estiramento =C–H Aromático' },
+          ring_cc:  { mode: 'ring_stretch', pairs: [[0, 1], [2, 3], [4, 5]], bonds: [0, 1, 2, 3, 4, 5], label: 'Estiramento C=C do Anel Benzênico' },
+          ring_oop: { mode: 'bend_oop', pairs: [[1, 9], [2, 10], [3, 11], [4, 12], [5, 13]], bonds: [9, 10, 11, 12, 13], label: 'Deformação Fora do Plano C–H Aromático' }
+        };
+        return { atoms, bonds, vibMap };
+      }
+
+      if (id === 'acetonitrile') {
+        const atoms = [
+          { el: 'C', pos: [-1.45, 0, 0] },        // 0: CH3
+          { el: 'C', pos: [0.0, 0, 0] },          // 1: C≡N
+          { el: 'N', pos: [1.20, 0, 0] },         // 2: N
+          { el: 'H', pos: [-1.85, 0.98, 0.0] },   // 3
+          { el: 'H', pos: [-1.85, -0.49, 0.85] }, // 4
+          { el: 'H', pos: [-1.85, -0.49, -0.85] } // 5
+        ];
+        const bonds = [
+          [0, 1, 1], [1, 2, 3],
+          [0, 3, 1], [0, 4, 1], [0, 5, 1]
+        ];
+        const vibMap = {
+          cn_triple:  { mode: 'stretch', pairs: [[1, 2]], bonds: [1], label: 'Estiramento Ligação Tripla ν(C≡N) em 2253 cm⁻¹' },
+          ch_stretch: { mode: 'asym_stretch', pairs: [[0, 3], [0, 4], [0, 5]], bonds: [2, 3, 4], label: 'Estiramento C–H (CH₃)' },
+          ch_bend:    { mode: 'bend_in_plane', pairs: [[0, 3], [0, 4], [0, 5]], bonds: [2, 3, 4], label: 'Deformação Angular CH₃' },
+          cc_stretch: { mode: 'stretch', pairs: [[0, 1]], bonds: [0], label: 'Estiramento C–C≡N' }
+        };
+        return { atoms, bonds, vibMap };
+      }
+
+      if (id === 'ethyl_acetate') {
+        const atoms = [
+          { el: 'C', pos: [-2.45, -0.35, 0] },   // 0: CH3
+          { el: 'C', pos: [-1.15, 0.35, 0] },    // 1: C=O
+          { el: 'O', pos: [-1.12, 1.58, 0] },    // 2: =O
+          { el: 'O', pos: [0.02, -0.35, 0] },    // 3: -O-
+          { el: 'C', pos: [1.28, 0.35, 0] },     // 4: -CH2-
+          { el: 'C', pos: [2.48, -0.38, 0] },    // 5: -CH3
+          { el: 'H', pos: [-3.28, 0.32, 0.25] }, // 6
+          { el: 'H', pos: [-2.55, -1.15, 0.72] },// 7
+          { el: 'H', pos: [1.28, 1.12, 0.76] },  // 8
+          { el: 'H', pos: [1.28, 1.12, -0.76] }, // 9
+          { el: 'H', pos: [3.38, 0.22, 0] }      // 10
+        ];
+        const bonds = [
+          [0, 1, 1], [1, 2, 2], [1, 3, 1], [3, 4, 1], [4, 5, 1],
+          [0, 6, 1], [0, 7, 1], [4, 8, 1], [4, 9, 1], [5, 10, 1]
+        ];
+        const vibMap = {
+          co_double:  { mode: 'stretch', pairs: [[1, 2]], bonds: [1], label: 'Estiramento Carbonila de Éster ν(C=O)' },
+          co_acyl:    { mode: 'stretch', pairs: [[1, 3]], bonds: [2], label: 'Estiramento Acil-Oxigênio C(=O)–O' },
+          co_alkyl:   { mode: 'stretch', pairs: [[3, 4]], bonds: [3], label: 'Estiramento Alquil-Oxigênio O–CH₂' },
+          ch_stretch: { mode: 'asym_stretch', pairs: [[0, 6], [0, 7], [4, 8], [4, 9]], bonds: [5, 6, 7, 8], label: 'Estiramento C–H Alifático' },
+          ch_bend:    { mode: 'bend_in_plane', pairs: [[0, 6], [0, 7], [4, 8], [4, 9]], bonds: [5, 6, 7, 8], label: 'Deformação Angular CH₃ / CH₂' }
+        };
+        return { atoms, bonds, vibMap };
+      }
+
+      if (id === 'cocaine') {
+        // Anel tropânico bicíclico + Éster Metílico + Éster Benzoato
+        const benzRing = makeBenzeneRing(4.25, -1.25, -0.15, 1.32, -25);
+        const atoms = [
+          // 0..6: Núcleo tropânico
+          { el: 'N', pos: [-2.15, 1.45, 0.0] },    // 0: N-bridge
+          { el: 'C', pos: [-2.15, 2.82, 0.0] },    // 1: N-CH3
+          { el: 'C', pos: [-3.15, 0.45, 0.65] },   // 2: C1
+          { el: 'C', pos: [-1.15, 0.45, 0.65] },   // 3: C2 (carrega éster metílico)
+          { el: 'C', pos: [-1.10, -0.75, -0.25] }, // 4: C3 (carrega éster benzoato)
+          { el: 'C', pos: [-2.55, -1.15, -0.55] }, // 5: C4
+          { el: 'C', pos: [-3.35, -0.35, -0.45] }, // 6: C5
+          // 7..10: Grupo Éster Metílico (1738 cm⁻¹)
+          { el: 'C', pos: [-0.25, 1.55, 1.25] },   // 7: C=O (metílico)
+          { el: 'O', pos: [-0.42, 2.75, 1.35] },   // 8: =O (1738 cm⁻¹)
+          { el: 'O', pos: [0.85, 0.95, 1.65] },    // 9: -O- (1108 cm⁻¹)
+          { el: 'C', pos: [1.85, 1.85, 2.15] },    // 10: -CH3
+          // 11..13: Ligação Éster Benzoato (1712 & 1275 cm⁻¹)
+          { el: 'O', pos: [0.15, -0.95, -0.25] },  // 11: -O-
+          { el: 'C', pos: [1.35, -0.35, -0.20] },  // 12: C=O (benzoato)
+          { el: 'O', pos: [1.45, 0.88, -0.20] },   // 13: =O (1712 cm⁻¹)
+          // 14..19: Anel Benzoato (14 ligado a C12)
+          ...benzRing.map(p => ({ el: 'C', pos: p })),
+          // 20..24: Hidrogênios aromáticos do benzoato (15..19)
+          { el: 'H', pos: [3.22, -3.15, -0.15] },  // 20 (on 15)
+          { el: 'H', pos: [5.52, -3.45, -0.15] },  // 21 (on 16)
+          { el: 'H', pos: [6.45, -1.45, -0.15] },  // 22 (on 17)
+          { el: 'H', pos: [5.15, 0.65, -0.15] },   // 23 (on 18)
+          { el: 'H', pos: [2.85, 0.95, -0.15] },   // 24 (on 19)
+          // 25..28: Hidrogênios alifáticos representativos do tropano/metilas
+          { el: 'H', pos: [-1.35, 3.35, 0.55] },   // 25 (on 1)
+          { el: 'H', pos: [-3.95, 0.85, 1.25] },   // 26 (on 2)
+          { el: 'H', pos: [-2.75, -2.15, -0.95] }, // 27 (on 5)
+          { el: 'H', pos: [2.65, 1.32, 2.55] }     // 28 (on 10)
+        ];
+        const bonds = [
+          // Tropano (0..7)
+          [0, 1, 1], [0, 2, 1], [0, 6, 1], [2, 3, 1], [3, 4, 1], [4, 5, 1], [5, 6, 1], [6, 2, 1],
+          // Éster metílico (8..11)
+          [3, 7, 1], [7, 8, 2], [7, 9, 1], [9, 10, 1],
+          // Éster benzoato (12..15)
+          [4, 11, 1], [11, 12, 1], [12, 13, 2], [12, 14, 1],
+          // Anel benzênico (16..21)
+          [14, 15, 2], [15, 16, 1], [16, 17, 2], [17, 18, 1], [18, 19, 2], [19, 14, 1],
+          // Hs aromáticos (22..26)
+          [15, 20, 1], [16, 21, 1], [17, 22, 1], [18, 23, 1], [19, 24, 1],
+          // Hs alifáticos (27..30)
+          [1, 25, 1], [2, 26, 1], [5, 27, 1], [10, 28, 1]
+        ];
+        const vibMap = {
+          co_methyl:     { mode: 'stretch', pairs: [[7, 8]], bonds: [9], label: 'Estiramento C=O do Éster Metílico (1738 cm⁻¹)' },
+          co_benzoyl:    { mode: 'stretch', pairs: [[12, 13]], bonds: [14], label: 'Estiramento C=O do Éster Benzoato (1712 cm⁻¹)' },
+          co_ester_benz: { mode: 'stretch', pairs: [[11, 12]], bonds: [13], label: 'Estiramento Assimétrico C(=O)–O Benzoato (1275 cm⁻¹)' },
+          co_ester_meth: { mode: 'stretch', pairs: [[7, 9], [9, 10]], bonds: [10, 11], label: 'Estiramento C–O–CH₃ do Éster Metílico (1108 cm⁻¹)' },
+          ring_cc:       { mode: 'ring_stretch', pairs: [[14, 15], [16, 17], [18, 19]], bonds: [16, 17, 18, 19, 20, 21], label: 'Estiramento C=C do Anel Benzoato' },
+          ring_ch_ip:    { mode: 'bend_in_plane', pairs: [[15, 20], [16, 21], [17, 22], [18, 23], [19, 24]], bonds: [22, 23, 24, 25, 26], label: 'Deformação no Plano C–H Aromático' },
+          ring_ch_oop:   { mode: 'bend_oop', pairs: [[15, 20], [16, 21], [17, 22], [18, 23], [19, 24]], bonds: [22, 23, 24, 25, 26], label: 'Deformação Fora do Plano do Anel Benzoato (712 cm⁻¹)' },
+          ch_aliph:      { mode: 'stretch', pairs: [[1, 25], [2, 26], [5, 27], [10, 28]], bonds: [27, 28, 29, 30], label: 'Estiramento C–H Alifático (Anel Tropano)' },
+          ch_bend:       { mode: 'bend_in_plane', pairs: [[1, 25], [2, 26], [5, 27], [10, 28]], bonds: [27, 28, 29, 30], label: 'Deformação Angular CH₂ / CH₃' }
+        };
+        return { atoms, bonds, vibMap };
+      }
+
+      if (id === 'caffeine') {
+        // Núcleo bicíclico de xantina (pirimidinadiona + imidazol) + 3 N-metilas
+        const atoms = [
+          { el: 'N', pos: [-1.45, 1.15, 0] },   // 0: N1
+          { el: 'C', pos: [-2.15, -0.05, 0] },  // 1: C2
+          { el: 'N', pos: [-1.45, -1.25, 0] },  // 2: N3
+          { el: 'C', pos: [-0.08, -1.25, 0] },  // 3: C4
+          { el: 'C', pos: [-0.08, 0.08, 0] },   // 4: C5
+          { el: 'C', pos: [-0.08, 1.32, 0] },   // 5: C6
+          { el: 'N', pos: [1.22, 0.45, 0] },    // 6: N7
+          { el: 'C', pos: [1.98, -0.68, 0] },   // 7: C8
+          { el: 'N', pos: [1.22, -1.68, 0] },   // 8: N9
+          // Carbonilas C2=O e C6=O
+          { el: 'O', pos: [-3.38, -0.05, 0] },  // 9: O(C2) - 1658 cm⁻¹
+          { el: 'O', pos: [0.55, 2.38, 0] },    // 10: O(C6) - 1700 cm⁻¹
+          // Metilas N1, N3, N7
+          { el: 'C', pos: [-2.15, 2.42, 0] },   // 11: N1-CH3
+          { el: 'C', pos: [-2.15, -2.52, 0] },  // 12: N3-CH3
+          { el: 'C', pos: [1.85, 1.75, 0] },    // 13: N7-CH3
+          // Hidrogênio diagnóstico C8–H (3112 cm⁻¹)
+          { el: 'H', pos: [3.06, -0.72, 0] },   // 14: C8-H
+          // Hs representativos das metilas
+          { el: 'H', pos: [-3.22, 2.35, 0] },   // 15
+          { el: 'H', pos: [-3.22, -2.45, 0] },  // 16
+          { el: 'H', pos: [2.92, 1.65, 0] }     // 17
+        ];
+        const bonds = [
+          [0, 1, 1], [1, 2, 1], [2, 3, 1], [3, 4, 2], [4, 5, 1], [5, 0, 1], // 0..5
+          [4, 6, 1], [6, 7, 1], [7, 8, 2], [8, 3, 1],                       // 6..9
+          [1, 9, 2], [5, 10, 2],                                            // 10..11 (carbonilas)
+          [0, 11, 1], [2, 12, 1], [6, 13, 1],                               // 12..14 (N-CH3)
+          [7, 14, 1], [11, 15, 1], [12, 16, 1], [13, 17, 1]                 // 15..18 (Hs)
+        ];
+        const vibMap = {
+          co_c2:         { mode: 'stretch', pairs: [[1, 9]], bonds: [10], label: 'Estiramento Carbonila ν(C2=O) — Marcador Chave (1658 cm⁻¹)' },
+          co_c6:         { mode: 'stretch', pairs: [[5, 10]], bonds: [11], label: 'Estiramento Carbonila ν(C6=O) (1700 cm⁻¹)' },
+          ch_imid:       { mode: 'stretch', pairs: [[7, 14]], bonds: [15], label: 'Estiramento =C8–H do Anel Imidazol (3112 cm⁻¹)' },
+          ring_xanthine: { mode: 'ring_stretch', pairs: [[3, 4], [7, 8], [4, 6]], bonds: [3, 6, 7, 8, 9], label: 'Estiramento C=N / C=C do Anel Purínico (1548 cm⁻¹)' },
+          cn_imid:       { mode: 'stretch', pairs: [[6, 7], [8, 3]], bonds: [7, 9], label: 'Estiramento C–N do Anel Imidazol' },
+          cn_amide:      { mode: 'stretch', pairs: [[0, 1], [1, 2]], bonds: [0, 1], label: 'Estiramento C–N de Amida Cíclica' },
+          n_ch3:         { mode: 'stretch', pairs: [[11, 15], [12, 16], [13, 17]], bonds: [16, 17, 18], label: 'Estiramento/Deformação N–CH₃' },
+          ring_oop:      { mode: 'bend_oop', pairs: [[7, 14], [1, 9], [5, 10]], bonds: [15, 10, 11], label: 'Deformação Fora do Plano do Heterociclo (745 cm⁻¹)' }
+        };
+        return { atoms, bonds, vibMap };
+      }
+
+      if (id === 'procaine') {
+        const ring = makeBenzeneRing(-1.45, 0, 0, 1.38, 0);
+        // ring[0] is right (+X), ring[3] is left (-X)
+        const atoms = [
+          ...ring.map(p => ({ el: 'C', pos: p })),   // 0..5
+          { el: 'N', pos: [-4.18, 0, 0] },           // 6: -NH2 (ligado a 3)
+          { el: 'H', pos: [-4.72, 0.84, 0.25] },     // 7: H(N)
+          { el: 'H', pos: [-4.72, -0.84, 0.25] },    // 8: H(N)
+          // Éster conjugado ligado a ring[0]
+          { el: 'C', pos: [1.35, 0, 0] },            // 9: C=O
+          { el: 'O', pos: [1.95, 1.12, 0] },         // 10: =O (1692 cm⁻¹)
+          { el: 'O', pos: [2.05, -1.12, 0] },        // 11: -O- (1272 cm⁻¹)
+          // Cadeia dietilaminoetila
+          { el: 'C', pos: [3.45, -1.12, 0] },        // 12: CH2
+          { el: 'C', pos: [4.15, 0.12, 0] },         // 13: CH2
+          { el: 'N', pos: [5.55, 0.12, 0] },         // 14: N(Et)2
+          { el: 'C', pos: [6.25, 1.35, 0.35] },      // 15: Et1
+          { el: 'C', pos: [6.25, -1.12, -0.35] },    // 16: Et2
+          // 4 Hs aromáticos para-dissubstituídos (on 1, 2, 4, 5)
+          { el: 'H', pos: [-0.25, 2.12, 0] },        // 17 (on 1)
+          { el: 'H', pos: [-2.65, 2.12, 0] },        // 18 (on 2)
+          { el: 'H', pos: [-2.65, -2.12, 0] },       // 19 (on 4)
+          { el: 'H', pos: [-0.25, -2.12, 0] }        // 20 (on 5)
+        ];
+        const bonds = [
+          [0, 1, 2], [1, 2, 1], [2, 3, 2], [3, 4, 1], [4, 5, 2], [5, 0, 1], // 0..5
+          [3, 6, 1], [6, 7, 1], [6, 8, 1],                                   // 6..8 (-NH2)
+          [0, 9, 1], [9, 10, 2], [9, 11, 1],                                 // 9..11 (éster)
+          [11, 12, 1], [12, 13, 1], [13, 14, 1], [14, 15, 1], [14, 16, 1],   // 12..16
+          [1, 17, 1], [2, 18, 1], [4, 19, 1], [5, 20, 1]                     // 17..20 (Hs)
+        ];
+        const vibMap = {
+          nh2_asym:  { mode: 'asym_stretch', pairs: [[6, 7], [6, 8]], bonds: [7, 8], label: 'Estiramento Assimétrico –NH₂ Aromático (3460 cm⁻¹)' },
+          nh2_sym:   { mode: 'sym_stretch', pairs: [[6, 7], [6, 8]], bonds: [7, 8], label: 'Estiramento Simétrico –NH₂ Aromático (3350 cm⁻¹)' },
+          nh2_bend:  { mode: 'bend_in_plane', pairs: [[6, 7], [6, 8]], bonds: [7, 8], label: 'Deformação Angular –NH₂ (1604 cm⁻¹)' },
+          co_ester:  { mode: 'stretch', pairs: [[9, 10]], bonds: [10], label: 'Estiramento Carbonila p-Aminobenzoato (1692 cm⁻¹)' },
+          co_single: { mode: 'stretch', pairs: [[9, 11], [11, 12]], bonds: [11, 12], label: 'Estiramento C–O–C do Éster (1272 cm⁻¹)' },
+          cn_aryl:   { mode: 'stretch', pairs: [[3, 6]], bonds: [6], label: 'Estiramento C(aril)–N (1170 cm⁻¹)' },
+          ring_cc:   { mode: 'ring_stretch', pairs: [[0, 1], [2, 3], [4, 5]], bonds: [0, 1, 2, 3, 4, 5], label: 'Estiramento Anel 1,4-Dissubstituído (1518 cm⁻¹)' },
+          ring_oop:  { mode: 'bend_oop', pairs: [[1, 17], [2, 18], [4, 19], [5, 20]], bonds: [17, 18, 19, 20], label: 'Deformação Fora do Plano (Anel Para-dissubstituído, 845 cm⁻¹)' }
+        };
+        return { atoms, bonds, vibMap };
+      }
+
+      if (id === 'lidocaine') {
+        const ring = makeBenzeneRing(-2.15, 0, 0, 1.38, 0);
+        // ring[0] liga à amida; ring[1] e ring[5] carregam as duas metilas orto!
+        const atoms = [
+          ...ring.map(p => ({ el: 'C', pos: p })),   // 0..5
+          { el: 'C', pos: [-1.45, 2.55, 0] },        // 6: ortho-CH3 (on 1)
+          { el: 'C', pos: [-1.45, -2.55, 0] },       // 7: ortho-CH3 (on 5)
+          // Ligação Amida Secundária: -NH-C(=O)-
+          { el: 'N', pos: [0.62, 0, 0] },            // 8: N-H (3250 cm⁻¹)
+          { el: 'H', pos: [1.12, -0.92, 0] },        // 9: H(N)
+          { el: 'C', pos: [1.45, 1.12, 0] },         // 10: C=O (1662 cm⁻¹)
+          { el: 'O', pos: [0.95, 2.25, 0] },         // 11: =O
+          // Cadeia dietilaminometila
+          { el: 'C', pos: [2.95, 0.95, 0] },         // 12: -CH2-
+          { el: 'N', pos: [3.75, -0.25, 0] },        // 13: N(Et)2
+          { el: 'C', pos: [5.15, -0.05, 0.35] },     // 14: Et1
+          { el: 'C', pos: [3.35, -1.62, -0.35] },    // 15: Et2
+          // 3 Hs adjacentes do anel xilila (on 2, 3, 4 -> 765 cm⁻¹)
+          { el: 'H', pos: [-3.35, 2.12, 0] },        // 16 (on 2)
+          { el: 'H', pos: [-4.58, 0, 0] },           // 17 (on 3)
+          { el: 'H', pos: [-3.35, -2.12, 0] },       // 18 (on 4)
+          { el: 'H', pos: [-0.45, 2.85, 0.45] }      // 19 (on 6)
+        ];
+        const bonds = [
+          [0, 1, 2], [1, 2, 1], [2, 3, 2], [3, 4, 1], [4, 5, 2], [5, 0, 1], // 0..5
+          [1, 6, 1], [5, 7, 1],                                              // 6..7 (ortho-CH3)
+          [0, 8, 1], [8, 9, 1], [8, 10, 1], [10, 11, 2],                     // 8..11 (amida)
+          [10, 12, 1], [12, 13, 1], [13, 14, 1], [13, 15, 1],                // 12..15
+          [2, 16, 1], [3, 17, 1], [4, 18, 1], [6, 19, 1]                     // 16..19 (Hs)
+        ];
+        const vibMap = {
+          nh_amide:  { mode: 'stretch', pairs: [[8, 9]], bonds: [9], label: 'Estiramento N–H de Amida Secundária (3250 cm⁻¹)' },
+          co_amide1: { mode: 'stretch', pairs: [[10, 11]], bonds: [11], label: 'Banda Amida I — Estiramento ν(C=O) (1662 cm⁻¹)' },
+          amide2:    { mode: 'bend_in_plane', pairs: [[8, 9], [8, 10]], bonds: [9, 10], label: 'Banda Amida II — Acoplamento δ(N–H) + ν(C–N) (1542 cm⁻¹)' },
+          cn_tert:   { mode: 'stretch', pairs: [[12, 13], [13, 14], [13, 15]], bonds: [13, 14, 15], label: 'Estiramento C–N Dietilamino (1210 cm⁻¹)' },
+          ring_cc:   { mode: 'ring_stretch', pairs: [[0, 1], [2, 3], [4, 5]], bonds: [0, 1, 2, 3, 4, 5], label: 'Estiramento C=C do Anel Xilila' },
+          ring_oop:  { mode: 'bend_oop', pairs: [[2, 16], [3, 17], [4, 18]], bonds: [16, 17, 18], label: 'Deformação Fora do Plano (Anel 1,2,3-Trissubstituído, 765 cm⁻¹)' },
+          ch_aliph:  { mode: 'stretch', pairs: [[6, 19]], bonds: [19, 6, 7, 14, 15], label: 'Estiramento/Deformação C–H (Metilas Orto e Etilas)' }
+        };
+        return { atoms, bonds, vibMap };
+      }
+
+      // Modelo Modular para o Modo Construtor / Mistura Personalizada
+      const ring = makeBenzeneRing(-1.6, 0, 0, 1.25, 0);
+      const atoms = [
+        ...ring.map(p => ({ el: 'C', pos: p })), // 0..5: anel base
+        { el: 'C', pos: [1.05, 0, 0] },          // 6: C central funcional
+        { el: 'O', pos: [1.65, 1.15, 0] },       // 7: =O (carbonila)
+        { el: 'O', pos: [1.85, -1.05, 0] },      // 8: -O- / -OH
+        { el: 'H', pos: [2.75, -0.75, 0] },      // 9: H(O)
+        { el: 'N', pos: [-3.95, 0, 0] },         // 10: -NH2 / amida N
+        { el: 'H', pos: [-4.55, 0.78, 0.2] },    // 11: H(N)
+        { el: 'H', pos: [-4.55, -0.78, 0.2] },   // 12: H(N)
+        { el: 'C', pos: [-1.6, 2.45, 0] },       // 13: -C≡N / -C≡C
+        { el: 'N', pos: [-1.6, 3.62, 0] },       // 14: ≡N / ≡C
+        { el: 'H', pos: [-2.82, 1.85, 0] },      // 15: =C-H
+        { el: 'H', pos: [-2.82, -1.85, 0] }      // 16: C-H
+      ];
+      const bonds = [
+        [0, 1, 2], [1, 2, 1], [2, 3, 2], [3, 4, 1], [4, 5, 2], [5, 0, 1], // 0..5
+        [0, 6, 1], [6, 7, 2], [6, 8, 1], [8, 9, 1],                        // 6..9
+        [3, 10, 1], [10, 11, 1], [10, 12, 1],                              // 10..12
+        [1, 13, 1], [13, 14, 3],                                           // 13..14
+        [2, 15, 1], [4, 16, 1]                                             // 15..16
+      ];
+      const vibMap = {
+        fg_oh_alc:   { mode: 'stretch', pairs: [[8, 9], [6, 8]], bonds: [9, 8], label: 'Estiramento O–H / C–O de Álcool' },
+        fg_oh_acid:  { mode: 'stretch', pairs: [[8, 9], [6, 7]], bonds: [9, 7], label: 'Estiramento O–H / C=O de Ácido Carboxílico' },
+        fg_co_ester: { mode: 'stretch', pairs: [[6, 7], [6, 8]], bonds: [7, 8], label: 'Estiramento C=O / C–O de Éster' },
+        fg_co_amide: { mode: 'stretch', pairs: [[6, 7], [10, 11]], bonds: [7, 11], label: 'Vibração Amida (N–H e C=O)' },
+        fg_cn:       { mode: 'stretch', pairs: [[13, 14]], bonds: [14], label: 'Estiramento Ligação Tripla C≡N' },
+        fg_alkene:   { mode: 'stretch', pairs: [[1, 2], [2, 15]], bonds: [1, 15], label: 'Estiramento Dupla Ligação C=C' },
+        fg_aromatic: { mode: 'ring_stretch', pairs: [[0, 1], [2, 3], [4, 5]], bonds: [0, 1, 2, 3, 4, 5], label: 'Vibração do Anel Aromático' },
+        fg_ch_aliph: { mode: 'asym_stretch', pairs: [[2, 15], [4, 16]], bonds: [15, 16], label: 'Estiramento C–H Alifático' },
+        fg_amine:    { mode: 'asym_stretch', pairs: [[10, 11], [10, 12]], bonds: [11, 12], label: 'Estiramento Simétrico/Assimétrico –NH₂' },
+        fg_alkyne:   { mode: 'stretch', pairs: [[13, 14]], bonds: [14], label: 'Estiramento Ligação Tripla C≡C' }
+      };
+      return { atoms, bonds, vibMap };
+    }
+
+    // Objetos da cena Three.js
+    let scene3d, camera3d, renderer3d, rootGroup3d;
+    let builtMolecules3d = []; // Lista de estruturas 3D ativas na cena
+    const camOrbit = {
+      theta: 0.25,
+      phi: 1.38,
+      radius: 10.5,
+      isDown: false,
+      lastX: 0,
+      lastY: 0
+    };
+
+    function init3DViewer() {
+      const container = document.getElementById('mol3d-wrapper');
+      const canvas3d = document.getElementById('mol3d-canvas');
+      if (!container || !canvas3d || typeof THREE === 'undefined') return;
+
+      scene3d = new THREE.Scene();
+
+      const w = container.clientWidth || 400;
+      const h = container.clientHeight || 300;
+      camera3d = new THREE.PerspectiveCamera(42, w / h, 0.1, 100);
+      updateCamera3DPosition();
+
+      renderer3d = new THREE.WebGLRenderer({ canvas: canvas3d, antialias: true, alpha: true });
+      renderer3d.setSize(w, h);
+      renderer3d.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+
+      // Iluminação de estúdio molecular
+      const ambient = new THREE.AmbientLight(0xffffff, 0.65);
+      scene3d.add(ambient);
+
+      const keyLight = new THREE.DirectionalLight(0xffffff, 0.85);
+      keyLight.position.set(8, 12, 10);
+      scene3d.add(keyLight);
+
+      const fillLight = new THREE.DirectionalLight(0x38bdf8, 0.35);
+      fillLight.position.set(-10, -6, -8);
+      scene3d.add(fillLight);
+
+      rootGroup3d = new THREE.Group();
+      scene3d.add(rootGroup3d);
+
+      // Eventos de órbita com mouse e toque
+      canvas3d.addEventListener('mousedown', e => {
+        camOrbit.isDown = true;
+        camOrbit.lastX = e.clientX;
+        camOrbit.lastY = e.clientY;
+      });
+      window.addEventListener('mouseup', () => {
+        camOrbit.isDown = false;
+      });
+      window.addEventListener('mousemove', e => {
+        if (!camOrbit.isDown) return;
+        const dx = e.clientX - camOrbit.lastX;
+        const dy = e.clientY - camOrbit.lastY;
+        camOrbit.lastX = e.clientX;
+        camOrbit.lastY = e.clientY;
+        camOrbit.theta -= dx * 0.008;
+        camOrbit.phi = Math.max(0.2, Math.min(Math.PI - 0.2, camOrbit.phi - dy * 0.008));
+        updateCamera3DPosition();
+      });
+
+      canvas3d.addEventListener('wheel', e => {
+        e.preventDefault();
+        camOrbit.radius = Math.max(4.5, Math.min(24, camOrbit.radius + e.deltaY * 0.008));
+        updateCamera3DPosition();
+      }, { passive: false });
+
+      canvas3d.addEventListener('touchstart', e => {
+        if (e.touches.length === 1) {
+          camOrbit.isDown = true;
+          camOrbit.lastX = e.touches[0].clientX;
+          camOrbit.lastY = e.touches[0].clientY;
+        }
+      }, { passive: true });
+      canvas3d.addEventListener('touchmove', e => {
+        if (camOrbit.isDown && e.touches.length === 1) {
+          const dx = e.touches[0].clientX - camOrbit.lastX;
+          const dy = e.touches[0].clientY - camOrbit.lastY;
+          camOrbit.lastX = e.touches[0].clientX;
+          camOrbit.lastY = e.touches[0].clientY;
+          camOrbit.theta -= dx * 0.01;
+          camOrbit.phi = Math.max(0.2, Math.min(Math.PI - 0.2, camOrbit.phi - dy * 0.01));
+          updateCamera3DPosition();
+        }
+      }, { passive: true });
+      canvas3d.addEventListener('touchend', () => {
+        camOrbit.isDown = false;
+      });
+    }
+
+    function updateCamera3DPosition() {
+      if (!camera3d) return;
+      camera3d.position.x = camOrbit.radius * Math.sin(camOrbit.phi) * Math.sin(camOrbit.theta);
+      camera3d.position.y = camOrbit.radius * Math.cos(camOrbit.phi);
+      camera3d.position.z = camOrbit.radius * Math.sin(camOrbit.phi) * Math.cos(camOrbit.theta);
+      camera3d.lookAt(0, 0, 0);
+    }
+
+    function reset3DCamera() {
+      camOrbit.theta = 0.25;
+      camOrbit.phi = 1.38;
+      const isDual = builtMolecules3d.length > 1;
+      camOrbit.radius = isDual ? 13.8 : 9.8;
+      updateCamera3DPosition();
+    }
+
+    function toggleVibAnimation() {
+      state.vibPlaying = !state.vibPlaying;
+      const btn = document.getElementById('btn-vib-play');
+      if (state.vibPlaying) {
+        btn.textContent = 'Vibrar: ON';
+        btn.className = 'px-2 py-1 rounded-lg text-[11px] font-medium bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border border-emerald-500/30 hover:bg-emerald-500/25 transition-colors';
+      } else {
+        btn.textContent = 'Vibrar: OFF';
+        btn.className = 'px-2 py-1 rounded-lg text-[11px] font-medium bg-slate-100 dark:bg-slate-800 text-slate-500 border border-slate-200 dark:border-slate-700 transition-colors';
+      }
+    }
+
+    function toggleMolAutoRotate() {
+      state.molAutoRotate = !state.molAutoRotate;
+      const btn = document.getElementById('btn-mol-rotate');
+      btn.className = state.molAutoRotate
+        ? 'px-2 py-1 rounded-lg text-[11px] font-medium bg-cyan-500/15 text-cyan-600 dark:text-cyan-400 border border-cyan-500/30 transition-colors'
+        : 'px-2 py-1 rounded-lg text-[11px] font-medium bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-700 hover:bg-slate-200 dark:hover:bg-slate-700 transition-colors';
+    }
+
+    function setMol3DViewFilter(filter, rebuild = true) {
+      state.mol3dViewFilter = filter;
+      const bBoth = document.getElementById('mol3d-view-both');
+      const bCoc = document.getElementById('mol3d-view-cocaine');
+      const bAdu = document.getElementById('mol3d-view-adulterant');
+      const base = 'py-1 px-2 rounded-lg transition-all';
+      bBoth.className = `${base} ${filter === 'both' ? 'bg-white dark:bg-slate-800 text-amber-600 dark:text-amber-400 shadow-sm' : 'text-slate-600 dark:text-slate-400'}`;
+      bCoc.className = `${base} ${filter === 'cocaine' ? 'bg-white dark:bg-slate-800 text-sky-600 dark:text-sky-400 shadow-sm' : 'text-slate-600 dark:text-slate-400'}`;
+      bAdu.className = `${base} ${filter === 'adulterant' ? 'bg-white dark:bg-slate-800 text-emerald-600 dark:text-emerald-400 shadow-sm' : 'text-slate-600 dark:text-slate-400'}`;
+      if (rebuild) {
+        build3DSceneForCurrentState();
+      }
+    }
+
+    // Cria uma unidade molecular completa em 3D e retorna suas referências de átomos/ligações
+    function createSingleMolecule3DGroup(molId, offsetX = 0, offsetY = 0, scale = 1.0) {
+      const data = buildMoleculeData(molId);
+      const group = new THREE.Group();
+      group.position.set(offsetX, offsetY, 0);
+      group.scale.set(scale, scale, scale);
+
+      const sphereGeo = new THREE.SphereGeometry(1, 24, 24);
+      const haloGeo = new THREE.SphereGeometry(1.48, 20, 20);
+      const cylGeo = new THREE.CylinderGeometry(1, 1, 1, 14);
+
+      const atomMeshes = [];
+      const basePositions = [];
+
+      data.atoms.forEach(atom => {
+        const radius = CPK_RADII[atom.el] || 0.30;
+        const color = CPK_COLORS[atom.el] || 0x94a3b8;
+        const mat = new THREE.MeshPhongMaterial({
+          color,
+          shininess: 75,
+          specular: 0x334155,
+          transparent: true,
+          opacity: 1.0
+        });
+        const mesh = new THREE.Mesh(sphereGeo, mat);
+        mesh.scale.set(radius, radius, radius);
+        const posVec = new THREE.Vector3(atom.pos[0], atom.pos[1], atom.pos[2]);
+        mesh.position.copy(posVec);
+
+        // Aura de destaque para quando este átomo participar da vibração
+        const haloMat = new THREE.MeshBasicMaterial({
+          color: 0xf59e0b,
+          transparent: true,
+          opacity: 0.0,
+          depthWrite: false
+        });
+        const halo = new THREE.Mesh(haloGeo, haloMat);
+        mesh.add(halo);
+
+        group.add(mesh);
+        atomMeshes.push({ mesh, halo, mat, haloMat, el: atom.el, baseRadius: radius });
+        basePositions.push(posVec.clone());
+      });
+
+      const bondMeshes = [];
+      data.bonds.forEach(([i, j, order]) => {
+        const bondContainer = new THREE.Group();
+        const subCylinders = [];
+        const offsets = order === 1 ? [0] : (order === 2 ? [-0.085, 0.085] : [-0.11, 0, 0.11]);
+        const cylRadius = order === 1 ? 0.085 : 0.055;
+
+        offsets.forEach(off => {
+          const bMat = new THREE.MeshPhongMaterial({
+            color: 0x94a3b8,
+            shininess: 50,
+            transparent: true,
+            opacity: 0.92
+          });
+          const cyl = new THREE.Mesh(cylGeo, bMat);
+          cyl.position.x = off;
+          bondContainer.add(cyl);
+          subCylinders.push({ cyl, mat: bMat, radius: cylRadius });
+        });
+
+        group.add(bondContainer);
+        bondMeshes.push({ container: bondContainer, subCylinders, i, j, order });
+      });
+
+      const molObj = {
+        molId,
+        group,
+        atomMeshes,
+        basePositions,
+        bondMeshes,
+        vibMap: data.vibMap
+      };
+
+      updateBondTransforms3D(molObj);
+      rootGroup3d.add(group);
+      return molObj;
+    }
+
+    function updateBondTransforms3D(molObj) {
+      const upVec = new THREE.Vector3(0, 1, 0);
+      const dirVec = new THREE.Vector3();
+      const midVec = new THREE.Vector3();
+
+      molObj.bondMeshes.forEach(b => {
+        const p1 = molObj.atomMeshes[b.i].mesh.position;
+        const p2 = molObj.atomMeshes[b.j].mesh.position;
+        dirVec.subVectors(p2, p1);
+        const dist = dirVec.length();
+        if (dist < 0.001) return;
+
+        midVec.addVectors(p1, p2).multiplyScalar(0.5);
+        b.container.position.copy(midVec);
+        dirVec.normalize();
+        b.container.quaternion.setFromUnitVectors(upVec, dirVec);
+
+        b.subCylinders.forEach(sc => {
+          sc.cyl.scale.set(sc.radius, dist, sc.radius);
+        });
+      });
+    }
+
+    function build3DSceneForCurrentState() {
+      if (!rootGroup3d) return;
+      while (rootGroup3d.children.length > 0) {
+        rootGroup3d.remove(rootGroup3d.children[0]);
+      }
+      builtMolecules3d = [];
+
+      const lblPrimary = document.getElementById('mol3d-label-primary');
+      const lblSecondary = document.getElementById('mol3d-label-secondary');
+
+      if (state.mode === 'builder') {
+        builtMolecules3d.push(createSingleMolecule3DGroup('builder', 0, 0, 1.0));
+        lblPrimary.textContent = 'Molécula Modular (Construtor)';
+        lblSecondary.classList.add('hidden');
+        camOrbit.radius = 9.5;
+        updateCamera3DPosition();
+        update3DVibrationStatusCard();
+        return;
+      }
+
+      const comp = COMPOUNDS.find(c => c.id === state.selectedCompoundId) || COMPOUNDS[0];
+      if (comp.isMixture) {
+        const adultId = comp.id.replace('cocaine_', '');
+        if (state.mol3dViewFilter === 'both') {
+          builtMolecules3d.push(createSingleMolecule3DGroup('cocaine', -3.55, 0.25, 0.72));
+          builtMolecules3d.push(createSingleMolecule3DGroup(adultId, 3.65, -0.15, 0.76));
+          lblPrimary.textContent = `Esq: Cocaína (${state.mixtureCocainePct}%)`;
+          lblSecondary.textContent = `Dir: ${comp.adulterantName} (${100 - state.mixtureCocainePct}%)`;
+          lblSecondary.classList.remove('hidden');
+          camOrbit.radius = 13.8;
+        } else if (state.mol3dViewFilter === 'cocaine') {
+          builtMolecules3d.push(createSingleMolecule3DGroup('cocaine', -0.8, 0, 0.92));
+          lblPrimary.textContent = 'Cocaína (C₁₇H₂₁NO₄)';
+          lblSecondary.classList.add('hidden');
+          camOrbit.radius = 10.5;
+        } else {
+          builtMolecules3d.push(createSingleMolecule3DGroup(adultId, 0, 0, 0.95));
+          lblPrimary.textContent = `${comp.adulterantName} (${comp.adulterantFormula})`;
+          lblSecondary.classList.add('hidden');
+          camOrbit.radius = 10.2;
+        }
+      } else {
+        const offsetX = comp.id === 'cocaine' ? -0.85 : 0;
+        builtMolecules3d.push(createSingleMolecule3DGroup(comp.id, offsetX, 0, 0.95));
+        lblPrimary.textContent = `${comp.name} (${comp.formula})`;
+        lblSecondary.classList.add('hidden');
+        camOrbit.radius = comp.id === 'cocaine' ? 10.8 : 9.2;
+      }
+
+      updateCamera3DPosition();
+      update3DVibrationStatusCard();
+    }
+
+    function getActiveVibrationPeak() {
+      const peaks = getActivePeaks();
+      if (state.highlightedPeakIndex !== null && peaks[state.highlightedPeakIndex]) {
+        return peaks[state.highlightedPeakIndex];
+      }
+      if (state.hoverPeak) {
+        return state.hoverPeak;
+      }
+      return null;
+    }
+
+    function update3DVibrationStatusCard() {
+      const activePeak = getActiveVibrationPeak();
+      const badge = document.getElementById('mol3d-freq-badge');
+      const title = document.getElementById('mol3d-vib-title');
+      const typeTag = document.getElementById('mol3d-vib-type');
+      const desc = document.getElementById('mol3d-vib-desc');
+
+      if (!activePeak) {
+        badge.textContent = 'Repouso';
+        badge.className = 'font-mono text-[11px] font-semibold px-2 py-0.5 rounded-md bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400';
+        title.textContent = 'Nenhuma banda selecionada';
+        typeTag.textContent = '3D Interativo';
+        desc.textContent = 'Clique em uma banda na tabela abaixo ou no espectro para destacar os átomos e ligações em vibração.';
+        return;
+      }
+
+      badge.textContent = `${activePeak.pos} cm⁻¹`;
+      badge.className = 'font-mono text-[11px] font-semibold px-2 py-0.5 rounded-md bg-amber-500/20 text-amber-600 dark:text-amber-400 border border-amber-500/30';
+      title.textContent = `${activePeak.group} (${activePeak.source || 'Substância'})`;
+
+      let modeLabel = 'Estiramento (ν)';
+      const molMatch = builtMolecules3d.find(m => m.molId === activePeak.molId);
+      const vibSpec = molMatch && activePeak.vibKey ? molMatch.vibMap[activePeak.vibKey] : null;
+      if (vibSpec) {
+        if (vibSpec.mode === 'bend_in_plane') modeLabel = 'Def. Angular (δ)';
+        else if (vibSpec.mode === 'bend_oop') modeLabel = 'Fora do Plano (γ)';
+        else if (vibSpec.mode === 'ring_stretch') modeLabel = 'Vibração de Anel';
+        else if (vibSpec.mode === 'asym_stretch') modeLabel = 'Estir. Assimétrico';
+        else if (vibSpec.mode === 'sym_stretch') modeLabel = 'Estir. Simétrico';
+      }
+      typeTag.textContent = modeLabel;
+      desc.textContent = vibSpec ? vibSpec.label : activePeak.vibration;
+    }
+
+    // Loop de animação contínua da cena 3D e dos modos vibracionais
+    function animate3DLoop(timeMs = 0) {
+      requestAnimationFrame(animate3DLoop);
+      if (!renderer3d || !scene3d || !camera3d) return;
+
+      const t = timeMs * 0.001;
+      if (state.molAutoRotate && !camOrbit.isDown) {
+        camOrbit.theta += 0.005;
+        updateCamera3DPosition();
+      }
+
+      const activePeak = getActiveVibrationPeak();
+      // Frequência angular visual escalada pelo número de onda (200..4000 cm⁻¹ -> 6..13 rad/s)
+      const omega = activePeak ? (5.5 + (activePeak.pos / 4000) * 7.5) : 3.0;
+      const wave = state.vibPlaying ? Math.sin(t * omega) : 0;
+      const pulse = 0.5 + 0.5 * Math.sin(t * omega * 2);
+
+      builtMolecules3d.forEach(molObj => {
+        // Reseta posições e materiais antes de aplicar a vibração ativa
+        for (let a = 0; a < molObj.atomMeshes.length; a++) {
+          const am = molObj.atomMeshes[a];
+          am.mesh.position.copy(molObj.basePositions[a]);
+          am.haloMat.opacity = 0;
+          am.mat.emissive.setHex(0x000000);
+          am.mat.opacity = activePeak ? 0.55 : 1.0;
+        }
+        molObj.bondMeshes.forEach(bm => {
+          bm.subCylinders.forEach(sc => {
+            sc.mat.color.setHex(0x94a3b8);
+            sc.mat.emissive.setHex(0x000000);
+            sc.mat.opacity = activePeak ? 0.42 : 0.92;
+          });
+        });
+
+        // Verifica se esta molécula contém a vibração da banda ativa
+        if (activePeak && molObj.molId === activePeak.molId) {
+          const vibSpec = (activePeak.vibKey && molObj.vibMap[activePeak.vibKey])
+            ? molObj.vibMap[activePeak.vibKey]
+            : Object.values(molObj.vibMap)[0];
+
+          if (vibSpec) {
+            const activeAtomSet = new Set();
+            const activeBondSet = new Set(vibSpec.bonds || []);
+
+            (vibSpec.pairs || []).forEach(([idxA, idxB], pairIdx) => {
+              if (!molObj.basePositions[idxA] || !molObj.basePositions[idxB]) return;
+              activeAtomSet.add(idxA);
+              activeAtomSet.add(idxB);
+
+              const pA = molObj.basePositions[idxA];
+              const pB = molObj.basePositions[idxB];
+              const bondDir = new THREE.Vector3().subVectors(pB, pA).normalize();
+
+              const phase = (vibSpec.mode === 'asym_stretch' && pairIdx % 2 === 1) ? -wave : wave;
+              const amp = 0.24 * phase;
+
+              if (vibSpec.mode === 'stretch' || vibSpec.mode === 'asym_stretch' || vibSpec.mode === 'sym_stretch' || vibSpec.mode === 'ring_stretch') {
+                // Estiramento ao longo do eixo da ligação (átomo leve desloca mais que o pesado)
+                const isLightB = molObj.atomMeshes[idxB].el === 'H';
+                const wA = isLightB ? 0.22 : 0.48;
+                const wB = isLightB ? 0.85 : 0.52;
+                molObj.atomMeshes[idxA].mesh.position.addScaledVector(bondDir, -amp * wA);
+                molObj.atomMeshes[idxB].mesh.position.addScaledVector(bondDir, amp * wB);
+              } else if (vibSpec.mode === 'bend_in_plane') {
+                // Deformação angular no plano XY (tesoura)
+                const perpXY = new THREE.Vector3(-bondDir.y, bondDir.x, 0).normalize();
+                const sign = pairIdx % 2 === 0 ? 1 : -1;
+                molObj.atomMeshes[idxB].mesh.position.addScaledVector(perpXY, 0.28 * wave * sign);
+              } else if (vibSpec.mode === 'bend_oop') {
+                // Deformação fora do plano (eixo Z)
+                const zAxis = new THREE.Vector3(0, 0, 1);
+                molObj.atomMeshes[idxB].mesh.position.addScaledVector(zAxis, 0.34 * wave);
+                molObj.atomMeshes[idxA].mesh.position.addScaledVector(zAxis, -0.08 * wave);
+              }
+            });
+
+            // Destaca visualmente os átomos e ligações participantes
+            activeAtomSet.forEach(idx => {
+              const am = molObj.atomMeshes[idx];
+              if (!am) return;
+              am.mat.opacity = 1.0;
+              am.mat.emissive.setHex(0xd97706);
+              am.mat.emissiveIntensity = 0.45 + 0.35 * pulse;
+              am.haloMat.opacity = 0.22 + 0.22 * pulse;
+            });
+
+            activeBondSet.forEach(bIdx => {
+              const bm = molObj.bondMeshes[bIdx];
+              if (!bm) return;
+              bm.subCylinders.forEach(sc => {
+                sc.mat.color.setHex(0xf59e0b);
+                sc.mat.emissive.setHex(0xd97706);
+                sc.mat.emissiveIntensity = 0.6;
+                sc.mat.opacity = 1.0;
+              });
+            });
+          }
+        }
+
+        updateBondTransforms3D(molObj);
+      });
+
+      renderer3d.render(scene3d, camera3d);
+    }
+
+    function resize3DViewer() {
+      const container = document.getElementById('mol3d-wrapper');
+      if (!container || !renderer3d || !camera3d) return;
+      const w = container.clientWidth;
+      const h = container.clientHeight;
+      if (w > 0 && h > 0) {
+        camera3d.aspect = w / h;
+        camera3d.updateProjectionMatrix();
+        renderer3d.setSize(w, h);
+      }
+    }
+
+    function refreshAll() {
+      computeSpectrum();
+      renderCorrelationTable();
+      build3DSceneForCurrentState();
+      drawSpectrum();
+    }
+
+    // Inicialização
+    window.addEventListener('resize', () => {
+      resizeCanvas();
+      resize3DViewer();
+    });
+    window.onload = function () {
+      generateNoiseBuffer();
+      init3DViewer();
+      selectCompound('cocaine');
+      resizeCanvas();
+      resize3DViewer();
+      animate3DLoop();
+    };
+  </script>
+</body>
+</html>
